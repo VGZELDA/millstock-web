@@ -1,0 +1,23 @@
+# Migration validation
+
+Validated locally on 2 November 2026:
+
+- `npm test`: **19 tests pass**. The tests execute both SQL migrations against embedded PostgreSQL (PGlite), and verify core stock arithmetic, transaction rollback, normalized grade identity, opening replacement, negative sale/remainder transfer, entry amendment/deletion, permission enforcement, forced password gating, session revocation, rate limits and denied browser access to privileged tables/functions.
+- The tests also verify CSV/XLSX parsing, numeric Excel export and A4 settings, migration normalization, checksum-related totals validation, atomic migration rollback, repeated-import refusal, and the API's use of verified Supabase identity rather than caller-supplied user IDs. Hosted Auth responses in the API tests are mocked.
+- `npm run typecheck`: server and frontend TypeScript pass.
+- `npm run build`: Expo exports the browser production bundle into `frontend/dist`.
+- `netlify functions:build --src netlify/functions --functions .netlify/functions`: function packaging passes.
+- Local Netlify `/api/health`: HTTP 200 with the expected Supabase-backend response.
+- Local `/history` deep link: HTTP 200.
+- Browser checks: login renders, OWNER selects email/password, empty owner submission shows validation, and REQUEST ACCESS opens the staff request form. Checked the login at desktop and 390 × 844 phone size. Actual credentials were not entered.
+- No Emergent auth/service URLs or integration package references were found in the production web bundle or new Netlify source.
+- Python export script compiles successfully.
+
+Not yet validated against the user's cloud resources:
+
+- Real Supabase Auth login, token refresh, staff signup/approval/reset and account recovery.
+- Importing the user's real backup and comparing it with the running original app.
+- Actual Netlify hosted deployment, production secrets, DNS and HTTPS.
+- Direct Gemini image extraction using the user's key and quota.
+
+Those require the user's accounts, configuration and data. Complete the acceptance steps in [DEPLOYMENT.md](DEPLOYMENT.md) before canceling the original hosting.

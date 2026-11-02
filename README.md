@@ -1,0 +1,63 @@
+# MillStock Web
+
+Rolling-mill stock management in a browser, hosted on **Netlify**, with **Supabase Auth + PostgreSQL**. The deployed website does not use Emergent, FastAPI or MongoDB.
+
+Start with **[DEPLOYMENT.md](DEPLOYMENT.md)** for account setup, migrating existing data, deploying, connecting a domain and everyday operation.
+
+## Architecture
+
+```text
+Browser (Expo / React Native Web)
+  ├── Supabase Auth: persist and refresh login session
+  └── /api/* → Netlify Function → Supabase PostgreSQL
+                                └── optional direct Gemini photo extraction
+```
+
+- `frontend/app/`: existing stock, history, entry, import and people screens.
+- `frontend/src/auth.tsx`: Supabase session management; owner email/password and staff phone usernames.
+- `netlify/functions/api.ts`: authenticated API, account administration, uploads and export.
+- `netlify/lib/`: import/export and validation utilities.
+- `supabase/migrations/`: database tables, access restrictions and transactional business operations.
+- `scripts/`: owner creation, read-only old-data export and verified import.
+- `tests/web/`: PostgreSQL-backed business logic, migration and file tests, without a cloud account.
+- `backend/`, `backend/tests/`, `.emergent/`, `TEMPLATE.md`, old reports and `plan/`: original app reference; **not used by the new deployment**. Old platform instructions in these files do not apply to the Netlify app.
+
+## Local commands
+
+Install Node.js 22 and run from the repository root:
+
+```sh
+npm ci
+npm --prefix frontend ci
+```
+
+Copy `.env.example` to `.env`, and `frontend/.env.example` to `frontend/.env`; fill in your own Supabase values. Never commit real credentials.
+
+```sh
+npm run dev          # Netlify proxy + Expo web at http://localhost:8888
+npm run typecheck
+npm test
+npm run build       # deployable static site in frontend/dist
+npm run setup:owner # interactive; requires the Supabase migrations first
+```
+
+`netlify.toml` builds the website and deploys the serverless API. Deploy the **whole repository**, not just `frontend/dist`, because uploads, stock writes, approvals and exports need the function.
+
+## Behavior
+
+- Staff still use a 10-digit Indian phone number as a username, with a password and owner approval. No SMS, OTP or phone-verification subscription is needed.
+- Owner accounts are explicitly created using the setup script. Public sign-up never grants owner access.
+- All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
+- Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.
+- Business-day totals use `APP_TIMEZONE`, default `Asia/Kolkata`.
+- Excel/CSV import replaces existing balances. Formatted Excel statements remain available for download and sharing.
+- Photos are optional: set your own `GEMINI_API_KEY` or use manual entries and Excel/CSV. Uploads are limited to 4 MB to fit the serverless request envelope.
+- Access removal and password reset revoke the app's sessions, including already-issued access tokens. Permissions are rechecked on every request.
+
+## Migration limitations
+
+The migration preserves stock balances, categories, item/transaction IDs (remapping duplicate grade identities), dates, notes, historical operator names and deleted-product history. It verifies per-category totals and imports atomically into an empty stock/history database.
+
+Old passwords and login sessions are not copied. Staff request access again and the owner reapplies permissions using the exported user reference. Keep the original JSON backup: it includes historical metadata even when there is no corresponding new Supabase login.
+
+This is a connected web app; it needs internet access. It does not add offline stock editing or an app-store package.

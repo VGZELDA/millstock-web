@@ -1,0 +1,156 @@
+{
+  "app_name": "MillStock",
+  "personality": "5 Brutalist Mobile",
+  "personality_one_liner": "An industrial, command-center interface built for the shop floor—maximizing operational clarity and data density with strong typography and mechanical interactions.",
+  "color": {
+    "surface": "#ffffff",
+    "onSurface": "#000000",
+    "surfaceSecondary": "#f4f4f5",
+    "onSurfaceSecondary": "#18181b",
+    "surfaceTertiary": "#e4e4e7",
+    "onSurfaceTertiary": "#27272a",
+    "surfaceInverse": "#18181b",
+    "onSurfaceInverse": "#ffffff",
+    "muted": "#71717a",
+    "brand": "#ea580c",
+    "onBrand": "#ffffff",
+    "brandPrimary": "#c2410c",
+    "onBrandPrimary": "#ffffff",
+    "brandSecondary": "#9a3412",
+    "onBrandSecondary": "#ffffff",
+    "brandTertiary": "#ffedd5",
+    "onBrandTertiary": "#7c2d12",
+    "success": "#166534",
+    "onSuccess": "#ffffff",
+    "warning": "#854d0e",
+    "onWarning": "#ffffff",
+    "error": "#991b1b",
+    "onError": "#ffffff",
+    "info": "#3f3f46",
+    "onInfo": "#ffffff",
+    "border": "#e4e4e7",
+    "borderStrong": "#d4d4d8",
+    "divider": "#e4e4e7"
+  },
+  "typography": {
+    "displayFontFamily": "System",
+    "textFontFamily": "System",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Handle spacing correctly dont have extra spaces where its not required, handle padding and margin corectly and subtle for buttons and components",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 0,
+    "md": 0,
+    "lg": 0,
+    "pill": 0
+  },
+  "shadow_tier": "0",
+  "navigation": "bottom_tabs",
+  "icon_set": "MaterialCommunityIcons",
+  "glassmorphism": {
+    "enabled": "false",
+    "do's": [],
+    "dont's": ["refer to <Glassmorphism_and_Blur>"]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Login",
+      "purpose": "Google sign-in screen.",
+      "states": {
+        "loading": "Full screen centered spinner.",
+        "empty": "N/A",
+        "error": "Readable error message with Retry button."
+      },
+      "layout": "Full bleed factory background image with a gradient-to-dark scrim. Sharp, oversized typography for app title. Solid edge-to-edge Google sign-in button pinned to the lower 1/3."
+    },
+    {
+      "name": "Stock List",
+      "purpose": "Main dashboard showing stock of steel flat products with size, grade, and weight.",
+      "states": {
+        "loading": "Centered spinner in list body.",
+        "empty": "Empty clipboard illustration + 'No stock records found' + 'Add Product' CTA.",
+        "error": "Error message with 'Retry' action."
+      },
+      "layout": "Rigid grid structure. Sticky header with search and filter chips. Segmented control to toggle between Main, End Cutting, and Under-Over Size. Flat list with edge-to-edge items, monospace data metrics for MT weight, and exposed structure (thick dividers). Floating Action Button or sticky bottom CTA for 'Add Product/Transaction'."
+    },
+    {
+      "name": "Record Transaction",
+      "purpose": "Form to record daily production (add) or sale (subtract) with remainder transfers.",
+      "states": {
+        "loading": "Spinner on submit button.",
+        "empty": "N/A",
+        "error": "Inline validation errors."
+      },
+      "layout": "Single-column rigid form. Labels placed above hard-edged inputs. Large numeric input fields for Weight (MT). Segmented controls or distinct radio buttons for Transaction Type (Production vs. Sale). If Sale, expose conditional radio options for remaining weight transfer (End Cutting vs Under/Over Size). Submit button sticky at bottom inside KeyboardAvoidingView."
+    },
+    {
+      "name": "History",
+      "purpose": "Log of production, sales, and transfers by date.",
+      "states": {
+        "loading": "Centered spinner.",
+        "empty": "Empty clipboard illustration + 'No transactions yet'.",
+        "error": "Error message with 'Retry'."
+      },
+      "layout": "Dense data table layout. Monospace timestamps and weight changes (+/-) for rapid scanning. Items separated by structural 1-2pt borders."
+    },
+    {
+      "name": "Profile",
+      "purpose": "User profile and logout.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "N/A",
+        "error": "Error message."
+      },
+      "layout": "Simple industrial list layout with hard-aligned text and a stark logout button."
+    }
+  ],
+  "images": {
+    "login_bg": {
+      "url": "https://images.unsplash.com/photo-1496247749665-49cf5b1022e9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxzdGVlbCUyMHJvbGxpbmclMjBtaWxsJTIwZmFjdG9yeXxlbnwwfHx8fDE3OTI3NDkxMjB8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Interior of large industrial steel factory"
+    },
+    "empty_state": {
+      "url": "https://images.unsplash.com/photo-1651760680066-db9d32bd0357?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODh8MHwxfHNlYXJjaHwxfHxlbXB0eSUyMGNsaXBib2FyZCUyMGluZHVzdHJpYWx8ZW58MHx8fHwxNzkyNzQ5MTIwfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Empty clipboard"
+    },
+    "hero_texture": {
+      "url": "https://images.unsplash.com/photo-1697698532634-ea59b636ccea?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODh8MHwxfHNlYXJjaHwzfHxzdGVlbCUyMHJvbGxpbmclMjBtaWxsJTIwZmFjdG9yeXxlbnwwfHx8fDE3OTI3NDkxMjB8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Rolls of steel lined up"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the Brutalist Mobile LIGHT personality: use sharp containers, edge-to-edge sections, and thick structural dividers (1-2pt) over shadows.",
+    "Use 'System' fonts as requested, but utilize monospace rendering for numeric stats/metrics (weights, dates) to give it a raw, industrial aesthetic. (e.g., fontVariant: ['tabular-nums'] or Platform.select for 'monospace')",
+    "Build the Record Transaction screen with clear conditional UI: when 'Sale' is selected, immediately reveal the logic for 'transfer remaining weight' with options for 'End Cutting' or 'Under/Over Size'. Use oversized touch targets.",
+    "Place primary action buttons (like 'Submit' or 'Add Product') sticky at the bottom over scrolling content, leaving enough scroll padding to avoid collision.",
+    "Ensure the layout relies on spacing, alignment, and monochrome contrast with the singular Industrial Orange brand color used only for signal/action hierarchy.",
+    "Research indicates segmented displays and fixed headers/footers (min 60px) work best for industrial app usability."
+  ]
+}

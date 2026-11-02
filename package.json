@@ -1,0 +1,26 @@
+{
+  "name": "millstock-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm --prefix frontend run build:web",
+    "typecheck": "tsc --noEmit && npm --prefix frontend run typecheck",
+    "test": "node --import tsx --test tests/web/*.test.ts",
+    "dev": "netlify dev --skip-wait-port",
+    "setup:owner": "node --env-file=.env scripts/create-owner.mjs",
+    "migrate:data": "node --env-file=.env scripts/import-legacy.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.118.0",
+    "exceljs": "4.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@netlify/functions": "^3.1.10",
+    "@types/node": "^22.15.0",
+    "netlify-cli": "^23.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^6.0.3"
+  }
+}

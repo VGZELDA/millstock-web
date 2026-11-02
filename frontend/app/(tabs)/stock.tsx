@@ -1,0 +1,479 @@
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { api, Category, CATEGORY_LABELS, fmtMT, sizeLabel, StockItem, Summary } from "@/src/api";
+import { usesNativeTabs } from "@/src/navigation";
+import { useToast } from "@/src/components/toast";
+import { EntryHome } from "@/src/components/entry-home";
+import { useCan } from "@/src/perms";
+import { useAuth } from "@/src/auth";
+import { exportStockExcel } from "@/src/utils/stock-excel";
+import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
+
+const CATS: Category[] = ["main", "end_cutting", "under_over"];
+
+export default function StockTab() {
+  const can = useCan();
+  return can("view_stock") ? <StockScreen /> : <EntryHome />;
+}
+
+function StockScreen() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const can = useCan();
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const bottomChrome = usesNativeTabs ? insets.bottom : 0;
+  const [category, setCategory] = useState<Category>("main");
+  const [grade, setGrade] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
+
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      await exportStockExcel();
+    } catch (e: any) {
+      toast(e?.message ?? "Could not create Excel", "error");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const summary = useQuery({ queryKey: ["summary"], queryFn: () => api<Summary>("/stock/summary") });
+  const grades = useQuery({ queryKey: ["grades"], queryFn: () => api<string[]>("/grades") });
+  const params = new URLSearchParams({ category, ...(grade ? { grade } : {}), ...(q ? { q } : {}) }).toString();
+  // Zero-balance items are hidden from the list (negatives still show).
+  const stock = useQuery({
+    queryKey: ["stock", category, grade, q],
+    queryFn: () => api<StockItem[]>(`/stock?${params}`),
+    select: (d) => d.filter((i) => Math.round(i.weight_mt * 1000) !== 0),
+  });
+
+  const refresh = () => {
+    summary.refetch();
+    grades.refetch();
+    stock.refetch();
+  };
+  const listTotal = (stock.data ?? []).reduce((s, i) => s + i.weight_mt, 0);
+
+  const qc = useQueryClient();
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [moving, setMoving] = useState(false);
+  const visibleSel = (stock.data ?? []).filter((i) => selected.has(i.item_id));
+  const selTotal = visibleSel.reduce((s, i) => s + i.weight_mt, 0);
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const exitSelect = () => {
+    setSelectMode(false);
+    setSelected(new Set());
+  };
+  const allSelected = !!stock.data?.length && visibleSel.length === stock.data.length;
+  const moveSelected = async (to: Category) => {
+    if (!visibleSel.length) return toast("Select at least one item", "error");
+    setMoving(true);
+    try {
+      const res = await api<{ moved: number; skipped: number; total_mt: number }>("/stock/transfer-bulk", {
+        method: "POST",
+        body: { item_ids: visibleSel.map((i) => i.item_id), to_category: to },
+      });
+      qc.invalidateQueries();
+      toast(
+        `${res.moved} item${res.moved === 1 ? "" : "s"} · ${fmtMT(res.total_mt)} MT moved to ${CATEGORY_LABELS[to]}` +
+          (res.skipped ? ` · ${res.skipped} skipped (zero balance)` : ""),
+      );
+      exitSelect();
+    } catch (e: any) {
+      toast(e.message, "error");
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <View style={styles.root} testID="stock-screen">
+      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>STOCK</Text>
+          <View style={styles.titleLeft}>
+            {can("opening_import") && <Pressable testID="import-stock-button" onPress={() => router.push("/import-stock")} style={styles.importBtn} hitSlop={6}>
+              <MaterialDesignIcons name="file-upload-outline" size={18} color={colors.onSurface} />
+              <Text style={styles.importText}>IMPORT</Text>
+            </Pressable>}
+            {can("export_pdf") && <Pressable testID="export-excel-button" onPress={exportExcel} disabled={exporting} style={styles.importBtn} hitSlop={6}>
+              {exporting ? (
+                <ActivityIndicator size="small" color={colors.onSurface} />
+              ) : (
+                <MaterialDesignIcons name="microsoft-excel" size={18} color={colors.onSurface} />
+              )}
+              <Text style={styles.importText}>EXCEL</Text>
+            </Pressable>}
+          </View>
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>TOTAL STOCK</Text>
+          <Text style={styles.grand} testID="grand-total" numberOfLines={1} adjustsFontSizeToFit>
+            {summary.data ? fmtMT(summary.data.grand_total) : "—"} <Text style={styles.unit}>MT</Text>
+          </Text>
+        </View>
+        <View style={styles.todayRow}>
+          <View style={styles.todayCell}>
+            <Text style={styles.todayLabel}>PROD. TODAY</Text>
+            <Text style={[styles.todayVal, { color: colors.success }]} testID="production-today">
+              +{summary.data ? fmtMT(summary.data.production_today) : "0.000"}
+            </Text>
+          </View>
+          <View style={[styles.todayCell, styles.todayCellRight]}>
+            <Text style={styles.todayLabel}>PURCHASE</Text>
+            <Text style={[styles.todayVal, { color: colors.info }]} testID="purchase-today">
+              +{summary.data ? fmtMT(summary.data.purchase_today) : "0.000"}
+            </Text>
+          </View>
+          <View style={[styles.todayCell, styles.todayCellRight]}>
+            <Text style={styles.todayLabel}>SALE TODAY</Text>
+            <Text style={[styles.todayVal, { color: colors.error }]} testID="sale-today">
+              −{summary.data ? fmtMT(summary.data.sale_today) : "0.000"}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.segment}>
+          {CATS.map((c) => {
+            const active = c === category;
+            return (
+              <Pressable
+                key={c}
+                testID={`category-tab-${c}`}
+                onPress={() => { setCategory(c); exitSelect(); }}
+                style={[styles.segBtn, active && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, active && styles.segTextActive]} numberOfLines={1}>
+                  {CATEGORY_LABELS[c].toUpperCase()}
+                </Text>
+                <Text style={[styles.segVal, active && styles.segTextActive]}>
+                  {summary.data ? fmtMT(summary.data.totals[c]) : "—"}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.search}>
+          <MaterialDesignIcons name="magnify" size={20} color={colors.muted} />
+          <TextInput
+            testID="stock-search-input"
+            value={q}
+            onChangeText={(v) => { setQ(v); exitSelect(); }}
+            placeholder="Search size or grade (e.g. 1500x10)"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+            autoCapitalize="none"
+          />
+          {q ? (
+            <Pressable testID="clear-search-button" onPress={() => { setQ(""); exitSelect(); }} hitSlop={10}>
+              <MaterialDesignIcons name="close" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipRow}
+          contentContainerStyle={styles.chipRowContent}
+        >
+          {[null, ...(grades.data ?? [])].map((g) => {
+            const active = g === grade;
+            return (
+              <Pressable
+                key={g ?? "all"}
+                testID={`grade-chip-${g ?? "all"}`}
+                onPress={() => { setGrade(g); exitSelect(); }}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{g ?? "ALL GRADES"}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {stock.isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.brand} size="large" />
+        </View>
+      ) : stock.isError ? (
+        <View style={styles.center}>
+          <Text style={styles.emptyText}>{(stock.error as Error).message}</Text>
+          <Pressable testID="stock-retry-button" style={styles.outlineBtn} onPress={refresh}>
+            <Text style={styles.outlineBtnText}>RETRY</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <FlatList
+          testID="stock-list"
+          data={stock.data}
+          keyExtractor={(i) => i.item_id}
+          refreshControl={<RefreshControl refreshing={stock.isRefetching} onRefresh={refresh} tintColor={colors.brand} />}
+          contentContainerStyle={{ paddingBottom: bottomChrome + (selectMode ? 140 : 96) }}
+          ListHeaderComponent={
+            stock.data && stock.data.length > 0 ? (
+              <View style={styles.listHead}>
+                <Text style={styles.listHeadText} testID="list-head-summary">
+                  {selectMode
+                    ? `${visibleSel.length} SELECTED · ${fmtMT(selTotal)} MT`
+                    : `${stock.data.length} ITEMS · ${fmtMT(listTotal)} MT`}
+                </Text>
+                <View style={styles.headActions}>
+                  {selectMode && (
+                    <Pressable
+                      testID="select-all-button"
+                      hitSlop={12}
+                      onPress={() => setSelected(allSelected ? new Set() : new Set(stock.data!.map((i) => i.item_id)))}
+                    >
+                      <Text style={styles.headLink}>{allSelected ? "NONE" : "ALL"}</Text>
+                    </Pressable>
+                  )}
+                  {can("transfer") && <Pressable testID="select-mode-button" hitSlop={12} onPress={() => (selectMode ? exitSelect() : setSelectMode(true))}>
+                    <Text style={styles.headLink}>{selectMode ? "CANCEL" : "SELECT TO MOVE"}</Text>
+                  </Pressable>}
+                </View>
+              </View>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            <View style={styles.empty} testID="stock-empty">
+              <MaterialDesignIcons name="clipboard-text-outline" size={56} color={colors.borderStrong} />
+              <Text style={styles.emptyTitle}>No stock records found</Text>
+              <Text style={styles.emptyText}>
+                {category === "main" ? "Add a product size & grade to start." : "Leftovers transferred after sales appear here."}
+              </Text>
+            </View>
+          }
+          renderItem={({ item, index }) => {
+            const isSel = selected.has(item.item_id);
+            return (
+            <Animated.View entering={FadeInDown.delay(Math.min(index, 10) * 30)}>
+              <Pressable
+                testID={`stock-item-${item.item_id}`}
+                onPress={() => (selectMode ? toggle(item.item_id) : router.push(`/item/${item.item_id}`))}
+                onLongPress={can("transfer") ? () => {
+                  setSelectMode(true);
+                  toggle(item.item_id);
+                } : undefined}
+                style={({ pressed }) => [
+                  styles.row,
+                  isSel && { backgroundColor: colors.brandTertiary },
+                  pressed && !isSel && { backgroundColor: colors.surfaceSecondary },
+                ]}
+              >
+                {selectMode && (
+                  <MaterialDesignIcons
+                    testID={`stock-item-check-${item.item_id}`}
+                    name={isSel ? "checkbox-marked" : "checkbox-blank-outline"}
+                    size={24}
+                    color={isSel ? colors.brandPrimary : colors.muted}
+                    style={{ marginRight: spacing.md }}
+                  />
+                )}
+                <View style={styles.rowLeft}>
+                  <Text style={styles.size}>{sizeLabel(item)}</Text>
+                  <View style={styles.gradeTag}>
+                    <Text style={styles.gradeText}>{item.grade}</Text>
+                  </View>
+                </View>
+                <View style={styles.rowRight}>
+                  <Text style={[styles.weight, item.weight_mt === 0 && { color: colors.muted }, item.weight_mt < 0 && { color: colors.error }]}>
+                    {fmtMT(item.weight_mt)}
+                  </Text>
+                  <Text style={styles.unit}>MT</Text>
+                </View>
+                {!selectMode && <MaterialDesignIcons name="chevron-right" size={22} color={colors.muted} />}
+              </Pressable>
+            </Animated.View>
+            );
+          }}
+        />
+      )}
+
+      {selectMode ? (
+        <View style={[styles.moveBar, { bottom: bottomChrome + 16 }]} testID="bulk-move-bar">
+          <Text style={styles.moveLabel}>{moving ? "MOVING…" : `MOVE ${visibleSel.length} TO`}</Text>
+          <View style={styles.moveRow}>
+            {(["main", "end_cutting", "under_over"] as Category[])
+              .filter((c) => c !== category)
+              .map((c) => (
+                <Pressable
+                  key={c}
+                  testID={`bulk-move-to-${c}`}
+                  disabled={moving || !visibleSel.length}
+                  onPress={() => moveSelected(c)}
+                  style={({ pressed }) => [styles.moveBtn, (!visibleSel.length || moving) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}
+                >
+                  <Text style={styles.moveBtnText} numberOfLines={1}>
+                    {CATEGORY_LABELS[c].toUpperCase()}
+                  </Text>
+                </Pressable>
+              ))}
+          </View>
+        </View>
+      ) : (
+        <>
+      {user?.role === "admin" && <Pressable
+        testID="multi-entry-fab"
+        onPress={() => router.push("/bulk-entry")}
+        style={({ pressed }) => [styles.fab, styles.fabLeft, { bottom: bottomChrome + 16 }, pressed && { transform: [{ scale: 0.96 }] }]}
+      >
+        <MaterialDesignIcons name="format-list-numbered" size={20} color={colors.onSurface} />
+        <Text style={[styles.fabText, { color: colors.onSurface }]}>MULTI ENTRY</Text>
+      </Pressable>}
+      {can("products_edit") && <Pressable
+        testID="add-product-fab"
+        onPress={() => router.push("/add-product")}
+        style={({ pressed }) => [styles.fab, styles.fabRight, { bottom: bottomChrome + 16 }, pressed && { transform: [{ scale: 0.96 }] }]}
+      >
+        <MaterialDesignIcons name="plus" size={22} color={colors.onBrandPrimary} />
+        <Text style={styles.fabText}>ADD PRODUCT</Text>
+      </Pressable>}
+        </>
+      )}
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.surface },
+  header: { backgroundColor: c.surface, borderBottomWidth: 2, borderBottomColor: c.onSurface },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  title: { fontSize: 32, fontWeight: "900", color: c.onSurface, letterSpacing: -1 },
+  titleLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  importBtn: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1.5, borderColor: c.onSurface, paddingHorizontal: spacing.sm, height: 32 },
+  importText: { fontSize: 11, fontWeight: "900", color: c.onSurface, letterSpacing: 0.5 },
+  headActions: { flexDirection: "row", gap: spacing.lg },
+  headLink: { fontSize: 12, fontWeight: "900", color: c.brandPrimary, letterSpacing: 1, paddingVertical: spacing.sm },
+  moveBar: {
+    position: "absolute",
+    left: spacing.lg,
+    right: spacing.lg,
+    backgroundColor: c.surfaceInverse,
+    padding: spacing.md,
+    gap: spacing.sm,
+    borderWidth: 2,
+    borderColor: c.onSurface,
+  },
+  moveLabel: { color: c.onSurfaceInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  moveRow: { flexDirection: "row", gap: spacing.sm },
+  moveBtn: { flex: 1, height: 48, backgroundColor: c.brandPrimary, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xs },
+  moveBtnText: { color: c.onBrandPrimary, fontWeight: "900", fontSize: font.sm, letterSpacing: 0.5 },
+  grand: { flexShrink: 1, fontSize: font.xxl, fontWeight: "800", color: c.brandPrimary, fontFamily: mono },
+  totalRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  totalLabel: { fontSize: 11, fontWeight: "900", color: c.muted, letterSpacing: 1.5 },
+  unit: { fontSize: font.sm, color: c.muted, fontWeight: "700" },
+  todayRow: { flexDirection: "row", borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border },
+  todayCell: { flex: 1, paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
+  todayCellRight: { borderLeftWidth: 1, borderLeftColor: c.border },
+  todayLabel: { fontSize: 10, fontWeight: "800", color: c.muted, letterSpacing: 1 },
+  todayVal: { fontSize: font.base, fontWeight: "800", fontFamily: mono, marginTop: 2 },
+  segment: { flexDirection: "row", marginHorizontal: spacing.lg, marginTop: spacing.md, borderWidth: 2, borderColor: c.onSurface },
+  segBtn: { flex: 1, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, alignItems: "center", minHeight: 48, justifyContent: "center" },
+  segBtnActive: { backgroundColor: c.onSurface },
+  segText: { fontSize: 10, fontWeight: "800", color: c.onSurface, letterSpacing: 0.5 },
+  segVal: { fontSize: font.sm, fontFamily: mono, fontWeight: "700", color: c.onSurfaceTertiary, marginTop: 2 },
+  segTextActive: { color: c.surface },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    height: 44,
+    backgroundColor: c.surfaceSecondary,
+    borderWidth: 1,
+    borderColor: c.borderStrong,
+  },
+  searchInput: { flex: 1, fontSize: font.base, color: c.onSurface, height: 44 },
+  chipRow: { height: 56, flexGrow: 0 },
+  chipRowContent: { gap: spacing.sm, paddingHorizontal: spacing.lg, alignItems: "center" },
+  chip: {
+    height: 36,
+    flexShrink: 0,
+    paddingHorizontal: spacing.md,
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: c.borderStrong,
+    backgroundColor: c.surface,
+  },
+  chipActive: { borderColor: c.brandPrimary, backgroundColor: c.brandTertiary },
+  chipText: { fontSize: font.sm, fontWeight: "700", color: c.onSurfaceTertiary },
+  chipTextActive: { color: c.onBrandTertiary },
+  listHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: c.surfaceSecondary,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+  },
+  listHeadText: { fontSize: 11, fontWeight: "800", color: c.muted, letterSpacing: 1, fontFamily: mono },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: spacing.md,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+    minHeight: 64,
+  },
+  rowLeft: { flex: 1, gap: spacing.xs },
+  size: { fontSize: font.lg, fontWeight: "800", color: c.onSurface, fontFamily: mono },
+  gradeTag: { alignSelf: "flex-start", backgroundColor: c.surfaceInverse, paddingHorizontal: 6, paddingVertical: 2 },
+  gradeText: { fontSize: 11, fontWeight: "800", color: c.onSurfaceInverse, letterSpacing: 0.5 },
+  rowRight: { alignItems: "flex-end", marginRight: spacing.xs },
+  weight: { fontSize: font.xl, fontWeight: "800", color: c.onSurface, fontFamily: mono },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl, gap: spacing.md },
+  empty: { alignItems: "center", padding: spacing.xxl, gap: spacing.sm },
+  emptyTitle: { fontSize: font.lg, fontWeight: "800", color: c.onSurface },
+  emptyText: { fontSize: font.base, color: c.muted, textAlign: "center" },
+  outlineBtn: { borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  outlineBtnText: { fontWeight: "800", color: c.onSurface },
+  fab: {
+    position: "absolute",
+    height: 52,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: c.brandPrimary,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderWidth: 2,
+    borderColor: c.onSurface,
+  },
+  fabText: { color: c.onBrandPrimary, fontWeight: "800", letterSpacing: 1 },
+  fabLeft: { left: spacing.lg, backgroundColor: c.surface },
+  fabRight: { right: spacing.lg },
+}));

@@ -1,0 +1,89 @@
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
+import { Tabs, usePathname } from "expo-router";
+import { NativeTabs } from "expo-router/unstable-native-tabs";
+import { useEffect } from "react";
+import { Platform } from "react-native";
+
+import { useAuth } from "@/src/auth";
+import { canSeeStockTab } from "@/src/home";
+import { usesNativeTabs } from "@/src/navigation";
+import { useCan } from "@/src/perms";
+import { useTheme } from "@/src/theme";
+
+export default function TabsLayout() {
+  const { colors } = useTheme();
+  const { user, refreshUser } = useAuth();
+  const can = useCan();
+  const pathname = usePathname();
+  // Owner's permission changes take effect on the next screen change.
+  useEffect(() => {
+    refreshUser();
+  }, [pathname, refreshUser]);
+
+  const showStock = !!user && canSeeStockTab(user);
+  const showHistory = can("view_history");
+
+  if (usesNativeTabs) {
+    return (
+      <NativeTabs tintColor={colors.brandPrimary}>
+        <NativeTabs.Trigger name="stock" hidden={!showStock}>
+          <NativeTabs.Trigger.Icon sf="shippingbox.fill" />
+          <NativeTabs.Trigger.Label>{can("view_stock") ? "Stock" : "Entry"}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="history" hidden={!showHistory}>
+          <NativeTabs.Trigger.Icon sf="clock.fill" />
+          <NativeTabs.Trigger.Label>History</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="profile">
+          <NativeTabs.Trigger.Icon sf="person.fill" />
+          <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    );
+  }
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.onSurface,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.onSurface,
+          borderTopWidth: 2,
+          ...(Platform.OS === "web" ? { height: 64 } : {}),
+        },
+        tabBarItemStyle: { alignSelf: "center" },
+        tabBarLabelStyle: { fontWeight: "800", fontSize: 11, letterSpacing: 0.5 },
+      }}
+    >
+      <Tabs.Screen
+        name="stock"
+        options={{
+          title: can("view_stock") ? "Stock" : "Entry",
+          href: showStock ? undefined : null,
+          tabBarButtonTestID: "tab-stock",
+          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="warehouse" color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="history"
+        options={{
+          title: "History",
+          href: showHistory ? undefined : null,
+          tabBarButtonTestID: "tab-history",
+          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="history" color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarButtonTestID: "tab-profile",
+          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="account" color={color} size={size} />,
+        }}
+      />
+    </Tabs>
+  );
+}
