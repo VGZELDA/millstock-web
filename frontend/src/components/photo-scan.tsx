@@ -26,7 +26,9 @@ export function PhotoScan({ onResult, onError }: { onResult: (d: Extracted) => v
         files: { file: { uri: asset.uri, name: asset.fileName ?? "sheet.jpg", mimeType: asset.mimeType ?? "image/jpeg" } },
         headers: { Authorization: `Bearer ${getApiToken()}` },
       });
-      const data = await resp.json();
+      let data: any;
+      try { data = await resp.json(); }
+      catch { throw new Error(`Photo service returned an unreadable response (HTTP ${resp.status}). Please try again; if it repeats, check the Netlify api function logs.`); }
       if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not read the photo");
       onResult(data);
     } catch (e: any) {

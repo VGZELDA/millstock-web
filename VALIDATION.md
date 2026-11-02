@@ -2,7 +2,8 @@
 
 Validated locally on 2 November 2026:
 
-- `npm test`: **19 tests pass**. The tests execute both SQL migrations against embedded PostgreSQL (PGlite), and verify core stock arithmetic, transaction rollback, normalized grade identity, opening replacement, negative sale/remainder transfer, entry amendment/deletion, permission enforcement, forced password gating, session revocation, rate limits and denied browser access to privileged tables/functions.
+- `npm test`: **23 tests pass**. The tests execute both SQL migrations against embedded PostgreSQL (PGlite), and verify core stock arithmetic, transaction rollback, normalized grade identity, opening replacement, negative sale/remainder transfer, entry amendment/deletion, permission enforcement, forced password gating, session revocation, rate limits and denied browser access to privileged tables/functions.
+- Photo extraction tests mock Google's responses to verify image submission, row normalization, rejected-key/access/model/quota messages, timeout handling, incomplete or blocked responses, and omission of keys/images from diagnostic logs. Live Google requests are not covered by these tests.
 - The tests also verify CSV/XLSX parsing, numeric Excel export and A4 settings, migration normalization, checksum-related totals validation, atomic migration rollback, repeated-import refusal, and the API's use of verified Supabase identity rather than caller-supplied user IDs. Hosted Auth responses in the API tests are mocked.
 - `npm run typecheck`: server and frontend TypeScript pass.
 - `npm run build`: Expo exports the browser production bundle into `frontend/dist`.

@@ -308,6 +308,7 @@ If cutover fails before people start writing to the new app, keep using the froz
 | Import refuses to run | Verify JSON + checksum, totals, and that target stock/history are empty. Do not bypass the guard. |
 | Upload fails | Use `.xlsx`/CSV or JPEG/PNG/WEBP, keep the file below 4 MB, and split stock imports to at most 2,000 rows. |
 | Photo call fails | Check your direct Gemini key, model availability, quota and timeout; enter rows manually if needed. |
+| Photo scan reports Gemini quota, access or model errors | The app now distinguishes rejected keys, Google access denial, unavailable models, quota/rate limits and timeouts. Read the displayed message and Netlify's `api` function logs. Logs include only the upstream HTTP status and a safe reason code, without the key or image. |
 | Refresh on a deep link returns 404 | Deploy from repository root so `netlify.toml` and its SPA rewrite are used. |
 | Wrong “today” totals | Verify `APP_TIMEZONE=Asia/Kolkata` in the Functions environment. |
 | Website loads but buttons fail | Inspect `/api` responses and Netlify function logs; deploying only `dist` omits the backend. |
