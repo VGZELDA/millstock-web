@@ -35,7 +35,7 @@ function providerError(status: number, payload: any): HttpError {
 }
 
 export async function extractPhoto(bytes: Buffer, mime: string, key: string, configuredModel?: string) {
-  const model = configuredModel?.trim() || 'gemini-2.5-flash';
+  const model = configuredModel?.trim() || 'gemini-3.5-flash-lite';
   assert(/^[A-Za-z0-9._-]+$/.test(model), 'GEMINI_MODEL must be a model ID, without a URL or models/ prefix.', 503);
   let response: Response;
   try {

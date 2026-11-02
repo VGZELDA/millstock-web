@@ -13,7 +13,7 @@ async function withFetch(implementation: typeof fetch, action: () => Promise<voi
 
 test('photo extraction sends the image and normalizes reviewed rows', async () => {
   await withFetch(async (input, init) => {
-    assert.equal(String(input), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    assert.equal(String(input), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     const headers = new Headers(init?.headers); assert.equal(headers.get('x-goog-api-key'), key);
     const request = JSON.parse(String(init?.body));
     assert.equal(request.contents[0].parts[1].inlineData.data, photo.toString('base64'));

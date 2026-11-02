@@ -266,7 +266,7 @@ Skip this section if Excel/CSV and manual entry are enough.
 1. Create your own API key in [Google AI Studio](https://aistudio.google.com/).
 2. Check its billing, quota and data-handling settings for your business.
 3. Add `GEMINI_API_KEY` as a **Functions-only** Netlify secret.
-4. Set `GEMINI_MODEL` to a currently available image-capable Gemini model; the default is `gemini-2.5-flash`.
+4. Set `GEMINI_MODEL` to `gemini-3.5-flash-lite`, or leave it unset to use that default. This is a public model ID: do not mark it as a secret. Google restricts Gemini 2.5 models to existing users of those models, so new projects should use a current model instead. If a previous Netlify value still specifies `gemini-2.5-flash`, update or remove it; an environment override takes precedence over the code default.
 5. Redeploy and test with a small photo. Users review extracted rows before saving; the extraction call itself does not write stock.
 
 This calls [Gemini's image API](https://ai.google.dev/gemini-api/docs/image-understanding) directly, without Emergent. Images are sent to Google for processing and are not stored by this app. The upload limit is 4 MB, with a per-user scan limit. Poor images or service timeouts may require retrying or manual entry. If the API key is missing, the rest of the app continues to work.
