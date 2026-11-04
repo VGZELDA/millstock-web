@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, CATEGORY_LABELS, fmtMT, gradeKey, StockItem } from "@/src/api";
 import { Field, PrimaryButton, Segmented } from "@/src/components/form";
+import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
 import { useCan } from "@/src/perms";
@@ -185,7 +186,7 @@ export default function BulkEntry() {
           ).filter((o) => types.includes(o.key))}
         />}
         <View style={styles.row2}>
-          <Field label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} autoCapitalize="none" testID="bulk-input-date" />
+          <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />
           <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="bulk-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
         </View>
 

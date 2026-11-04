@@ -299,6 +299,7 @@ If cutover fails before people start writing to the new app, keep using the froz
 - If an owner forgets their password, a Supabase project administrator can issue the account recovery/reset from Supabase Authentication using its supported tools. Do not make a new public owner signup flow. If using email recovery, configure SMTP and implement/test the recovery callback flow before relying on in-app email links; this version uses administrator-assisted recovery.
 - For staff password resets, use **Profile → People → person → Reset password**. Give the temporary password to that person directly. Their old app sessions are revoked and they must choose a new password.
 - Product/history changes are shared across users when their screens refresh. This version does not add live push updates or offline editing.
+- To date an entry, use the calendar icon beside its Date field or type DD-MM-YYYY. Single/multi entries start with today, amendments keep the entry's existing date, and dates read from a photo remain editable. History's From/To filters have the same picker; cancelling the calendar leaves the field unchanged. Calendar choices use the browser/phone's date UI and are converted to the app's DD-MM-YYYY display and ISO API format without UTC conversion.
 
 ### Merge stock items
 

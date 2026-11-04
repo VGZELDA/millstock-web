@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, Category, fmtMT, Transaction } from "@/src/api";
 import { TxnRow } from "@/src/components/txn-row";
+import { DateField } from "@/src/components/date-field";
 import { useDeleteTxn } from "@/src/components/use-delete-txn";
 import { usesNativeTabs } from "@/src/navigation";
 import { useCan } from "@/src/perms";
@@ -97,9 +98,9 @@ export default function HistoryScreen() {
         </View>
         {showFilters && (
           <View style={styles.panel} testID="history-filter-panel">
-            <View style={styles.panelRow}>
-              <TextInput testID="history-filter-from" value={from} onChangeText={setFrom} placeholder="From DD-MM-YYYY" placeholderTextColor={colors.muted} style={[styles.input, !validDate(from) && styles.inputBad]} autoCapitalize="none" />
-              <TextInput testID="history-filter-to" value={to} onChangeText={setTo} placeholder="To DD-MM-YYYY" placeholderTextColor={colors.muted} style={[styles.input, !validDate(to) && styles.inputBad]} autoCapitalize="none" />
+            <View style={styles.dateRow}>
+              <DateField label="FROM" testID="history-filter-from" value={from} onChangeText={setFrom} compact invalid={!validDate(from)} />
+              <DateField label="TO" testID="history-filter-to" value={to} onChangeText={setTo} compact invalid={!validDate(to)} />
             </View>
             <View style={styles.panelRow}>
               {([["TODAY", 1], ["7 DAYS", 7], ["THIS MONTH", "month"], ["ALL DATES", null]] as const).map(([l, d]) => (
@@ -200,6 +201,7 @@ const useStyles = makeStyles((c) => ({
   filterBtnText: { fontSize: 11, fontWeight: "900", color: c.onSurface, letterSpacing: 0.5 },
   panel: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   panelRow: { flexDirection: "row", gap: spacing.sm },
+  dateRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   input: { flex: 1, minWidth: 0, height: 44, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: spacing.sm, fontSize: font.base, color: c.onSurface },
   inputBad: { borderColor: c.error },
   sizeInput: { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: "auto", height: 44, minHeight: 44 },

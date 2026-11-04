@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, CATEGORY_LABELS, fmtMT, Transaction } from "@/src/api";
 import { Field, PrimaryButton } from "@/src/components/form";
+import { DateField } from "@/src/components/date-field";
 import { useToast } from "@/src/components/toast";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
@@ -104,7 +105,7 @@ export default function AmendTxn() {
               </Text>
             </View>
             <Field big label="WEIGHT (MT)" value={weight} onChangeText={(v) => { setWeight(v); setError(null); }} keyboardType="decimal-pad" testID="amend-input-weight" />
-            <Field label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} autoCapitalize="none" testID="amend-input-date" />
+            <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="amend-input-date" />
             <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="amend-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
             <Text style={styles.muted}>Stock is adjusted automatically by the difference (original {fmtMT(t.weight_mt)} MT).</Text>
             {error && <Text style={styles.error} testID="amend-error">{error}</Text>}

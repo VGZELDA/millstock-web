@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, Category, CATEGORY_LABELS, fmtMT, sizeLabel, StockItem, Transaction } from "@/src/api";
 import { Field, PrimaryButton, Segmented } from "@/src/components/form";
+import { DateField } from "@/src/components/date-field";
 import { ConfirmSheet, EditDeleteButtons } from "@/src/components/confirm-sheet";
 import { useToast } from "@/src/components/toast";
 import { useDeleteTxn } from "@/src/components/use-delete-txn";
@@ -199,7 +200,7 @@ export default function ItemScreen() {
             testID="input-weight"
           />
           {mode !== "transfer" && (
-            <Field label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} placeholder="27-10-2026" testID="input-date" autoCapitalize="none" />
+            <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="input-date" />
           )}
 
           {mode === "sale" && (
