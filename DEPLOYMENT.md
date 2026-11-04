@@ -26,7 +26,7 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, then `004_stock_merge.sql`, each in a new query.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, then `005_bulk_entry_edit.sql`, each in a new query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
@@ -34,6 +34,8 @@ Run each migration once, in numeric order. If something fails, inspect the error
 For an existing installation that already ran 001 and 002, run only `003_history_date_order.sql` to activate newest-date-first History and item history. It updates the API function without rewriting stock or transactions. Backdated entries sort by their transaction date; creation time breaks ties within a date. GitHub/Netlify deployments do not automatically apply Supabase SQL migrations.
 
 To enable Merge on an existing installation, run `004_stock_merge.sql` in Supabase SQL Editor, then deploy the new website/API. It creates a private audit table and an atomic merge function; applying the migration itself does not merge any stock. The API reports an incomplete setup if the migration has not been applied yet.
+
+To enable bulk date/type changes, run `005_bulk_entry_edit.sql` in Supabase SQL Editor after the earlier migrations. It creates a private audit table and an atomic edit function, without changing existing entries. Deploy the updated website/API and refresh the app. The API reports an incomplete setup if update 005 is missing.
 
 ### Authentication settings
 
@@ -300,6 +302,14 @@ If cutover fails before people start writing to the new app, keep using the froz
 - For staff password resets, use **Profile → People → person → Reset password**. Give the temporary password to that person directly. Their old app sessions are revoked and they must choose a new password.
 - Product/history changes are shared across users when their screens refresh. This version does not add live push updates or offline editing.
 - To date an entry, use the calendar icon beside its Date field or type DD-MM-YYYY. Single/multi entries start with today, amendments keep the entry's existing date, and dates read from a photo remain editable. History's From/To filters have the same picker; cancelling the calendar leaves the field unchanged. Calendar choices use the browser/phone's date UI and are converted to the app's DD-MM-YYYY display and ISO API format without UTC conversion.
+
+### Change dates or types for multiple entries
+
+In **History**, filter the list if needed, then choose **SELECT ENTRIES**. Tick Production, Purchase and Sale entries, or use **SELECT SHOWN** for eligible rows currently loaded (up to 500; this does not select hidden history). Choose **EDIT SELECTED**. Pick a new date with the calendar, choose Production/Purchase/Sale, or change both. Blank date and KEEP TYPE retain each entry's corresponding value. Choose **REVIEW CHANGES**, check the entry counts and net stock adjustment, then **CONFIRM CHANGES**. Cancel saves nothing. Changing History filters clears the selection.
+
+The owner and staff with `txn_edit` and `view_history` can use this option. Transfer and Opening entries are excluded. Quantities, products, notes and original operator names stay the same. Changing a 5 MT Production/Purchase entry to Sale reduces stock by 10 MT; switching it back increases stock by 10 MT. Negative stock remains supported. A date-only change has no stock effect. Type changes require the product to still exist; deleted-product history can still change date.
+
+All selected entries and stock adjustments commit together with before/after snapshots in the private `entry_bulk_edits` table. If an entry was edited, deleted or remapped by a stock merge after selection, the entire batch fails and users must cancel, refresh and reselect. Historical BAL snapshots follow the existing amendment behavior: only each edited entry's snapshot is adjusted for its own change; later snapshots are not rebuilt into a running ledger.
 
 ### Merge stock items
 

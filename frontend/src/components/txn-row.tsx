@@ -9,11 +9,13 @@ export function TxnRow({
   showItem = true,
   onEdit,
   onDelete,
+  onSelect,
 }: {
   t: Transaction;
   showItem?: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
+  onSelect?: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -30,8 +32,8 @@ export function TxnRow({
       <View style={[styles.bar, { backgroundColor: meta.color }]} />
       <View style={{ flex: 1 }}>
         <Pressable
-          onPress={onEdit}
-          disabled={!onEdit}
+          onPress={onSelect ?? onEdit}
+          disabled={!onSelect && !onEdit}
           style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceSecondary }]}
         >
           <View style={styles.body}>

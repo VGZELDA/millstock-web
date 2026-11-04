@@ -50,6 +50,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.
 - History and item history show newer transaction dates first, then newer creation times within a date. Apply migration 003 to existing databases to activate this order.
+- History offers SELECT ENTRIES → EDIT SELECTED for up to 500 Production/Purchase/Sale entries. Change their date, type, or both, review the stock adjustment, then confirm. Requires entry-edit permission and migration 005; updates commit atomically with private before/after audit snapshots.
 - Stock selection offers Move and Merge. Merge combines two or more items within a category into a chosen selected item, preserving total weight and historical entries. Requires edit/delete product rights and database migration 004; source snapshots are stored in the private `stock_merges` audit table.
 - Business-day totals use `APP_TIMEZONE`, default `Asia/Kolkata`.
 - Entry dates, entry amendments and History date filters have a calendar icon on the website. Users can pick dates or type DD-MM-YYYY; new entries still start with today's date, and amended/scanned dates are retained.

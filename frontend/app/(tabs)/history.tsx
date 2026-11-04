@@ -1,13 +1,14 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, Category, fmtMT, Transaction } from "@/src/api";
 import { TxnRow } from "@/src/components/txn-row";
 import { DateField } from "@/src/components/date-field";
+import { BulkEditEntries, canBulkEditEntry } from "@/src/components/bulk-edit-entries";
 import { useDeleteTxn } from "@/src/components/use-delete-txn";
 import { usesNativeTabs } from "@/src/navigation";
 import { useCan } from "@/src/perms";
@@ -36,6 +37,9 @@ export default function HistoryScreen() {
   const delTxn = useDeleteTxn();
   const can = useCan();
   const canEdit = can("txn_edit");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Record<string, Transaction>>({});
+  const [editing, setEditing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -51,6 +55,14 @@ export default function HistoryScreen() {
     ...(size.trim() ? { q: size.trim() } : {}),
   });
   const filterStr = params.toString();
+  useEffect(() => { setSelected({}); }, [filterStr, type]);
+  const toggle = (entry: Transaction) => setSelected(previous => {
+    if (!canBulkEditEntry(entry)) return previous;
+    const next = { ...previous };
+    if (next[entry.txn_id]) delete next[entry.txn_id];
+    else if (Object.keys(next).length < 500) next[entry.txn_id] = entry;
+    return next;
+  });
   const activeCount = [validDate(from) && from, validDate(to) && to, category, grade, size.trim()].filter(Boolean).length;
   const grades = useQuery({ queryKey: ["grades"], queryFn: () => api<string[]>("/grades") });
   const summary = useQuery({
@@ -96,6 +108,21 @@ export default function HistoryScreen() {
             </Text>
           </Pressable>
         </View>
+        {canEdit && <View style={styles.selectionBar}>
+          <Pressable testID="history-select-toggle" style={[styles.quick, styles.selectionButton]} onPress={() => { setSelecting(!selecting); setSelected({}); }}>
+            <Text style={styles.quickText}>{selecting ? "CANCEL SELECTION" : "SELECT ENTRIES"}</Text>
+          </Pressable>
+          {selecting && <>
+            <Text style={styles.selectionText}>{Object.keys(selected).length} selected</Text>
+            <Pressable style={[styles.quick, styles.selectionButton]} testID="history-select-shown" onPress={() => setSelected(Object.fromEntries((q.data ?? []).filter(canBulkEditEntry).slice(0, 500).map(t => [t.txn_id, t])))}>
+              <Text style={styles.quickText}>SELECT SHOWN</Text>
+            </Pressable>
+            <Pressable style={[styles.quick, styles.selectionButton]} testID="history-bulk-edit" disabled={!Object.keys(selected).length} onPress={() => setEditing(true)}>
+              <Text style={[styles.quickText, !Object.keys(selected).length && { opacity: 0.4 }]}>EDIT SELECTED</Text>
+            </Pressable>
+          </>}
+        </View>}
+        {selecting && <Text style={styles.selectionHint}>Select up to 500 Production, Purchase or Sale entries. Changing filters clears the selection.</Text>}
         {showFilters && (
           <View style={styles.panel} testID="history-filter-panel">
             <View style={styles.dateRow}>
@@ -170,11 +197,20 @@ export default function HistoryScreen() {
           data={q.data}
           keyExtractor={(t) => t.txn_id}
           renderItem={({ item }) => (
-            <TxnRow
+            <View style={styles.selectionRow}>
+            {selecting && <Pressable disabled={!canBulkEditEntry(item)} onPress={() => toggle(item)}
+              accessibilityRole="checkbox" accessibilityLabel={`Select ${item.type} ${item.size_label} on ${toDMY(item.date)}`}
+              accessibilityState={{ checked: !!selected[item.txn_id], disabled: !canBulkEditEntry(item) }}
+              testID={`history-select-${item.txn_id}`} style={styles.checkbox}>
+              <MaterialDesignIcons name={selected[item.txn_id] ? "checkbox-marked" : "checkbox-blank-outline"} size={24} color={canBulkEditEntry(item) ? colors.onSurface : colors.borderStrong} />
+            </Pressable>}
+            <View style={{ flex: 1 }}><TxnRow
               t={item}
-              onEdit={canEdit ? () => router.push(`/txn/${item.txn_id}`) : undefined}
-              onDelete={canEdit ? () => delTxn.ask(item) : undefined}
-            />
+              onSelect={selecting && canBulkEditEntry(item) ? () => toggle(item) : undefined}
+              onEdit={!selecting && canEdit ? () => router.push(`/txn/${item.txn_id}`) : undefined}
+              onDelete={!selecting && canEdit ? () => delTxn.ask(item) : undefined}
+            /></View>
+            </View>
           )}
           contentContainerStyle={{ paddingBottom: bottomChrome + spacing.lg }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.brand} />}
@@ -187,12 +223,19 @@ export default function HistoryScreen() {
         />
       )}
       {delTxn.sheet}
+      {editing && <BulkEditEntries entries={Object.values(selected)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setSelecting(false); setSelected({}); }} />}
     </View>
   );
 }
 
 const useStyles = makeStyles((c) => ({
   root: { flex: 1, backgroundColor: c.surface },
+  selectionBar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" },
+  selectionText: { color: c.onSurface, fontSize: font.sm },
+  selectionButton: { minWidth: 110, minHeight: 44 },
+  selectionHint: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, color: c.muted, fontSize: font.sm },
+  selectionRow: { flexDirection: "row" },
+  checkbox: { width: 44, justifyContent: "center", alignItems: "center", borderBottomWidth: 1, borderBottomColor: c.border },
   header: { borderBottomWidth: 2, borderBottomColor: c.onSurface },
   title: { fontSize: 32, fontWeight: "900", color: c.onSurface, letterSpacing: -1 },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg },

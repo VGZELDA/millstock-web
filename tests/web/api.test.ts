@@ -49,7 +49,10 @@ test('a token that Supabase rejects never reaches the database',async()=>{
   } finally { globalThis.fetch=originalFetch; delete process.env.SUPABASE_URL; delete process.env.SUPABASE_ANON_KEY; delete process.env.SUPABASE_SERVICE_ROLE_KEY; }
 });
 
-test('merge endpoint uses verified identity and reports an unapplied database migration', async () => {
+for (const operation of [
+  { name: 'merge', route: '/stock/merge', rpc: 'millstock_merge', migration: '004', result: { merged_items: 2, total_mt: 3 } },
+  { name: 'bulk entry edit', route: '/transactions/bulk-edit', rpc: 'millstock_bulk_edit', migration: '005', result: { updated: 2 } },
+]) test(`${operation.name} endpoint uses verified identity and reports an unapplied database migration`, async () => {
   const previous = { fetch: globalThis.fetch, url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
   process.env.SUPABASE_URL = 'https://test.supabase.co'; process.env.SUPABASE_ANON_KEY = 'public-test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-test';
   let missingMigration = false;
@@ -60,15 +63,15 @@ test('merge endpoint uses verified identity and reports an unapplied database mi
       if (path === '/auth/v1/user') return respond({ id: userId, email: 'owner@example.com', aud: 'authenticated', role: 'authenticated', created_at: '2026-01-01T00:00:00Z' });
       const data = await request.json();
       if (path.endsWith('/millstock_api')) return respond({ user_id: userId, role: 'admin', perms: [], must_change_password: false });
-      assert.ok(path.endsWith('/millstock_merge'));
+      assert.ok(path.endsWith(`/${operation.rpc}`));
       assert.equal(data.p_user_id, userId); assert.equal(data.p_session_id, sessionId);
       assert.deepEqual(data.p_body, payload);
-      return missingMigration ? respond({ code: 'PGRST202', message: 'Function not found' }, 404) : respond({ merged_items: 2, total_mt: 3 });
+      return missingMigration ? respond({ code: 'PGRST202', message: 'Function not found' }, 404) : respond(operation.result);
     };
-    const send = () => handler(new Request('https://example.com/api/stock/merge', { method: 'POST', headers: { authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }));
-    const success = await send(); assert.equal(success.status, 200); assert.equal((await success.json()).merged_items, 2);
+    const send = () => handler(new Request(`https://example.com/api${operation.route}`, { method: 'POST', headers: { authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }));
+    const success = await send(); assert.equal(success.status, 200); assert.deepEqual(await success.json(), operation.result);
     missingMigration = true;
-    const missing = await send(); assert.equal(missing.status, 503); assert.match((await missing.json()).detail, /database update 004/);
+    const missing = await send(); assert.equal(missing.status, 503); assert.ok((await missing.json()).detail.includes(`database update ${operation.migration}`));
   } finally {
     globalThis.fetch = previous.fetch;
     for (const [name, value] of Object.entries({ SUPABASE_URL: previous.url, SUPABASE_ANON_KEY: previous.anon, SUPABASE_SERVICE_ROLE_KEY: previous.key })) {

@@ -134,6 +134,14 @@ export default async function handler(request:Request) {
       const buffer=await stockExcel(items,timezone);
       return new Response(new Uint8Array(buffer),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="Stock_Statement.xlsx"','Cache-Control':'no-store'}});
     }
+    if(path==='/transactions/bulk-edit' && request.method==='POST') {
+      const input=await body(request);
+      const {data,error}=await db.rpc('millstock_bulk_edit',{
+        p_user_id:identity.user.id,p_session_id:sessionId,p_body:input,p_timezone:timezone,
+      });
+      if(error?.code==='PGRST202') throw new HttpError(503,'Bulk entry edit setup is incomplete. Apply database update 005, then retry.');
+      check(error); return json(data);
+    }
     if(path==='/stock/merge' && request.method==='POST') {
       const input=await body(request);
       const {data,error}=await db.rpc('millstock_merge',{
