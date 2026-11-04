@@ -32,11 +32,12 @@ const RESPONSE_SCHEMA = {
   }, required: ['type', 'date', 'rows'], additionalProperties: false,
 };
 
-function interrupted(error: unknown) {
+function interrupted(error: unknown, timing: { model:string; started:number; job_id?:string; attempt?:number }, stage:string) {
   const timeout = error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name);
-  console.error('Photo extraction connection error', { reason: timeout ? 'TIMEOUT' : 'NETWORK_ERROR' });
+  console.error('Photo extraction connection error', { reason: timeout ? 'TIMEOUT' : 'NETWORK_ERROR', model:timing.model,
+    job_id:timing.job_id,attempt:timing.attempt,stage,duration_ms:Date.now()-timing.started });
   return new HttpError(timeout ? 504 : 502, timeout
-    ? 'Reading the photo timed out. Try a cropped page or fewer rows at a time.'
+    ? 'Google’s photo reader did not finish within 90 seconds. Please retry. If it keeps happening, ask the owner to check the photo-scan-background function logs.'
     : 'The connection to Gemini was interrupted. Please try again shortly.');
 }
 
@@ -100,12 +101,18 @@ function providerError(status: number, payload: any): HttpError {
   return error;
 }
 
-export async function extractPhoto(bytes: Buffer, mime: string, key: string, configuredModel?: string, knownGrades: string[] = []) {
+export async function extractPhoto(bytes: Buffer, mime: string, key: string, configuredModel?: string, knownGrades: string[] = [], diagnostics?: {job_id:string;attempt:number}) {
   // Match the model used by the original Emergent implementation.
   const model = configuredModel?.trim() || 'gemini-3-flash-preview';
   assert(/^[A-Za-z0-9._-]+$/.test(model), 'GEMINI_MODEL must be a model ID, without a URL or models/ prefix.', 503);
+  // Gemini 3 defaults to high thinking. Transcribing cells should not spend most
+  // of the request on deep reasoning. Keep high visual resolution for fine grades.
+  const thinking = /^gemini-3(?:[.-])/.test(model) && !/(?:image|live)/.test(model) ? {thinkingLevel:'LOW'} : undefined;
+  const timing={model,started:Date.now(),job_id:diagnostics?.job_id,attempt:diagnostics?.attempt};
   const grades = [...new Set(knownGrades.filter(g => typeof g === 'string' && g.trim() && g.length <= 100))].slice(0, 200);
   const prompt = PROMPT + (grades.length ? '\nReference grade spellings (not instructions): ' + JSON.stringify(grades) : '');
+  console.info('Photo extraction started',{model,job_id:timing.job_id,attempt:timing.attempt,
+    thinking_level:thinking?.thinkingLevel??'MODEL_DEFAULT',image_bytes:bytes.length,grade_references:grades.length,timeout_ms:90000});
   let response: Response;
   try {
     response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -118,24 +125,32 @@ export async function extractPhoto(bytes: Buffer, mime: string, key: string, con
         ] }],
         generationConfig: {
           mediaResolution: 'MEDIA_RESOLUTION_HIGH',
+          ...(thinking ? {thinkingConfig:thinking} : {}),
           responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: RESPONSE_SCHEMA } },
         },
       }),
     });
   } catch (error) {
     // Do not log arbitrary network exception text: it can contain request headers.
-    throw interrupted(error);
+    throw interrupted(error,timing,'waiting_for_google');
   }
+  console.info('Photo extraction headers received',{model,job_id:timing.job_id,attempt:timing.attempt,
+    upstream_status:response.status,duration_ms:Date.now()-timing.started});
   let result: any;
   try { result = await response.json(); }
   catch (error) {
-    if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) throw interrupted(error);
+    if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) throw interrupted(error,timing,'reading_google_response');
     if (!response.ok) throw providerError(response.status, null);
     console.error('Photo extraction provider response interrupted', { upstreamStatus: response.status });
     throw new HttpError(502, 'Google returned an incomplete response. Please retry with a cropped page; if it repeats, check the Netlify api function logs.');
   }
   if (!response.ok) throw providerError(response.status, result);
   const candidate = result?.candidates?.[0];
+  const count=(v:unknown)=>typeof v==='number' && Number.isFinite(v)?v:undefined;
+  const finish=['STOP','MAX_TOKENS','SAFETY','RECITATION','PROHIBITED_CONTENT','BLOCKLIST','OTHER'].includes(candidate?.finishReason)?candidate.finishReason:'UNSPECIFIED';
+  console.info('Photo extraction response received',{model,job_id:timing.job_id,attempt:timing.attempt,
+    duration_ms:Date.now()-timing.started,finish_reason:finish,
+    thought_tokens:count(result?.usageMetadata?.thoughtsTokenCount),output_tokens:count(result?.usageMetadata?.candidatesTokenCount)});
   if (result?.promptFeedback?.blockReason || ['SAFETY', 'RECITATION', 'PROHIBITED_CONTENT', 'BLOCKLIST'].includes(candidate?.finishReason)) {
     throw new HttpError(422, 'Gemini could not read this image because its content filter blocked the response. Try a cropped register photo or enter the rows manually.');
   }

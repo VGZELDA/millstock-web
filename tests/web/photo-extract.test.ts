@@ -18,6 +18,7 @@ test('photo extraction sends the image and normalizes reviewed rows', async () =
     const request = JSON.parse(String(init?.body));
     assert.equal(request.contents[0].parts[1].inlineData.data, photo.toString('base64'));
     assert.equal(request.generationConfig.mediaResolution, 'MEDIA_RESOLUTION_HIGH');
+    assert.deepEqual(request.generationConfig.thinkingConfig,{thinkingLevel:'LOW'});
     assert.equal(request.generationConfig.responseFormat.text.mimeType, 'APPLICATION_JSON');
     assert.ok(request.generationConfig.responseFormat.text.schema.properties.rows);
     return Response.json({ candidates: [{ content: { parts: [{ thought: true, text: 'not JSON' }, { text: JSON.stringify({ type: 'production', date: '2026-02-30', rows: [null, { size: '1250x8', grade: 'en31', weight_mt: 1.25 }, { size: '100x5', grade: 'MS', weight_mt: -2 }] }) }] } }] });
@@ -88,13 +89,35 @@ test('provider errors explain key, access, model and quota problems without leak
   } finally { console.error = previousLog; }
 });
 
-test('timeouts have a useful 504 response', async () => {
+test('timeouts have a useful 504 response without claiming the image has too many rows', async () => {
   const previousLog = console.error; console.error = () => {};
   try {
     await withFetch(async () => { throw new DOMException('Timed out', 'TimeoutError'); }, async () => {
-      await assert.rejects(extractPhoto(photo, 'image/jpeg', key), error => error instanceof HttpError && error.status === 504 && /timed out/.test(error.message));
+      await assert.rejects(extractPhoto(photo, 'image/jpeg', key), error => error instanceof HttpError && error.status === 504 && /90 seconds/.test(error.message) && !/fewer rows/.test(error.message));
     });
   } finally { console.error = previousLog; }
+});
+
+test('reasoning controls do not send Gemini 3 parameters to other model families',async()=>{
+  await withFetch(async(_input,init)=>{
+    const request=JSON.parse(String(init?.body));
+    assert.equal(request.generationConfig.thinkingConfig,undefined);
+    return Response.json({candidates:[{content:{parts:[{text:'{"type":null,"date":null,"rows":[]}'}]}}]});
+  },async()=>{await extractPhoto(photo,'image/jpeg',key,'gemini-2.5-flash');});
+});
+
+test('latency diagnostics report safe timings and token counts without image, prompt, key or model text',async()=>{
+  const messages:unknown[][]=[];const info=console.info;console.info=(...args)=>messages.push(args);
+  try {
+    await withFetch(async()=>Response.json({usageMetadata:{thoughtsTokenCount:64,candidatesTokenCount:120},candidates:[{finishReason:'STOP',content:{parts:[{text:'{"type":null,"date":null,"rows":[]}'}]}}]}),
+      async()=>{await extractPhoto(photo,'image/jpeg',key,undefined,['EN31'],{job_id:'test-job',attempt:1});});
+    const started=messages.find(m=>m[0]==='Photo extraction started')?.[1] as any;
+    const finished=messages.find(m=>m[0]==='Photo extraction response received')?.[1] as any;
+    assert.equal(started.thinking_level,'LOW');assert.equal(started.image_bytes,photo.length);
+    assert.equal(finished.thought_tokens,64);assert.equal(finished.finish_reason,'STOP');assert.equal(finished.job_id,'test-job');
+    assert.ok(finished.duration_ms>=0);
+    const logs=JSON.stringify(messages);assert.ok(!logs.includes(key));assert.ok(!logs.includes(photo.toString()));assert.ok(!logs.includes(photo.toString('base64')));assert.ok(!logs.includes('EN31'));
+  } finally {console.info=info;}
 });
 
 test('empty, malformed and blocked results do not silently succeed', async () => {

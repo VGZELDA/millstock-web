@@ -56,6 +56,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - Entry dates, entry amendments and History date filters have a calendar icon on the website. Users can pick dates or type DD-MM-YYYY; new entries still start with today's date, and amended/scanned dates are retained.
 - Excel/CSV import replaces existing balances. Formatted Excel statements remain available for download and sharing.
 - Photos are optional: set your own `GEMINI_API_KEY` or use manual entries and Excel/CSV. Uploads are limited to 4 MB. Apply migration 006 for background photo jobs: the upload returns promptly while the app polls for extraction, avoiding the observed 30-second gateway cutoff. Private temporary images are cleared after processing; expired jobs are deleted hourly. See DEPLOYMENT.md for retention and activation checks.
+- Gemini 3 register extraction uses LOW reasoning with high image resolution to reduce unnecessary reasoning latency. Worker runtime logs show the actual model, attempt timings and safe token counts for diagnosing slow scans.
 - Access removal and password reset revoke the app's sessions, including already-issued access tokens. Permissions are rechecked on every request.
 
 ## Migration limitations

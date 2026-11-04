@@ -44,7 +44,8 @@ export async function runPhotoJob(request:Request) {
     assert(process.env.GEMINI_API_KEY,'Photo scanning is not configured. Set GEMINI_API_KEY for Netlify Functions, then redeploy.',503);
     for(let attempt=0;attempt<2;attempt++) {
       try {
-        result=await extractPhoto(Buffer.from(job.image_base64,'base64'),job.mime,process.env.GEMINI_API_KEY!,process.env.GEMINI_MODEL,job.grades);
+        console.info('Photo job attempt',{job_id:input.job_id,attempt:attempt+1});
+        result=await extractPhoto(Buffer.from(job.image_base64,'base64'),job.mime,process.env.GEMINI_API_KEY!,process.env.GEMINI_MODEL,job.grades,{job_id:input.job_id,attempt:attempt+1});
         break;
       } catch(error) {
         // Retry transient connections, timeouts and provider unavailability once, not quota/key/format errors.
