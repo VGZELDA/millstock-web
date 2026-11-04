@@ -146,7 +146,8 @@ export default async function handler(request:Request) {
       const bytes=Buffer.from(await file.arrayBuffer());
       const mime=bytes.subarray(0,3).equals(Buffer.from([255,216,255]))?'image/jpeg':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP'?'image/webp':null;
       assert(mime,"Upload a JPEG, PNG or WEBP photo.",400);
-      return json(await extractPhoto(bytes,mime,process.env.GEMINI_API_KEY!,process.env.GEMINI_MODEL));
+      const grades = await rpc('GET','/grades') as string[];
+      return json(await extractPhoto(bytes,mime,process.env.GEMINI_API_KEY!,process.env.GEMINI_MODEL,grades));
     }
     return json(await rpc(request.method,path,request.method==='GET'?{}:await body(request)));
   } catch(error) {

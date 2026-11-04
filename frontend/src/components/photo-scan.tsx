@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native"
 import { API_BASE, getApiToken } from "@/src/api";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 import { uploadForm } from "@/src/utils/upload";
+import { prepareScanImage } from "@/src/utils/scan-image";
 
 export type Extracted = {
   type: "production" | "sale" | "purchase" | null;
@@ -21,19 +22,24 @@ export function PhotoScan({ onResult, onError }: { onResult: (d: Extracted) => v
 
   const send = async (asset: ImagePicker.ImagePickerAsset) => {
     setBusy(true);
+    let cleanup = () => {};
     try {
+      const prepared = await prepareScanImage({ uri: asset.uri, name: asset.fileName ?? "sheet.jpg", mimeType: asset.mimeType ?? "image/jpeg" });
+      cleanup = prepared.cleanup;
       const resp = await uploadForm(`${API_BASE}/entries/extract`, {
-        files: { file: { uri: asset.uri, name: asset.fileName ?? "sheet.jpg", mimeType: asset.mimeType ?? "image/jpeg" } },
+        files: { file: prepared.file },
         headers: { Authorization: `Bearer ${getApiToken()}` },
       });
       let data: any;
       try { data = await resp.json(); }
       catch { throw new Error(`Photo service returned an unreadable response (HTTP ${resp.status}). Please try again; if it repeats, check the Netlify api function logs.`); }
       if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not read the photo");
+      if (!data || !Array.isArray(data.rows)) throw new Error("The photo reader returned incomplete entries. Please try again with a cropped page.");
       onResult(data);
     } catch (e: any) {
       onError(e.message ?? "Could not read the photo");
     } finally {
+      cleanup();
       setBusy(false);
     }
   };
@@ -47,12 +53,12 @@ export function PhotoScan({ onResult, onError }: { onResult: (d: Extracted) => v
       return;
     }
     setBlocked(false);
-    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.6 });
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
     if (!res.canceled && res.assets[0]) send(res.assets[0]);
   };
 
   const gallery = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.6 });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
     if (!res.canceled && res.assets[0]) send(res.assets[0]);
   };
 

@@ -266,10 +266,12 @@ Skip this section if Excel/CSV and manual entry are enough.
 1. Create your own API key in [Google AI Studio](https://aistudio.google.com/).
 2. Check its billing, quota and data-handling settings for your business.
 3. Add `GEMINI_API_KEY` as a **Functions-only** Netlify secret.
-4. Set `GEMINI_MODEL` to `gemini-3.5-flash-lite`, or leave it unset to use that default. This is a public model ID: do not mark it as a secret. Google restricts Gemini 2.5 models to existing users of those models, so new projects should use a current model instead. If a previous Netlify value still specifies `gemini-2.5-flash`, update or remove it; an environment override takes precedence over the code default.
+4. Set `GEMINI_MODEL` to `gemini-3-flash-preview`, matching the original app's reader, or leave it unset to use that default. This is a public model ID: do not mark it as a secret. If a previous Netlify value still specifies `gemini-3.5-flash-lite` or `gemini-2.5-flash`, update or remove it; an environment override takes precedence over the code default. The full Flash model and high-resolution reading may use more API tokens than Lite. Check availability and current pricing in your Google AI project; the app does not silently fall back to Lite.
 5. Redeploy and test with a small photo. Users review extracted rows before saving; the extraction call itself does not write stock.
 
 This calls [Gemini's image API](https://ai.google.dev/gemini-api/docs/image-understanding) directly, without Emergent. Images are sent to Google for processing and are not stored by this app. The upload limit is 4 MB, with a per-user scan limit. Poor images or service timeouts may require retrying or manual entry. If the API key is missing, the rest of the app continues to work.
+
+Camera and saved images are decoded in the browser into upright JPEGs with a maximum long edge of 3,200 pixels and an upload budget of 3.5 MB. This removes reliance on the camera's format/EXIF metadata and keeps uploads within the serverless limit. If the browser cannot decode a format such as HEIC, it asks for a JPEG rather than submitting unsupported bytes. The reader receives only known grade names as reference (up to 200), not stock balances; it preserves matching grade spellings without fuzzy substitution and leaves uncertain grades blank for review. Responses use a JSON schema, and response-body timeouts are distinguished from malformed entry data. None of these changes proves accuracy on your real registers: compare the same original photo with its extracted rows before accepting it.
 
 ## M. Final cutover and canceling Emergent
 
