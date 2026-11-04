@@ -26,12 +26,14 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run `supabase/migrations/002_legacy_import.sql` in a second query, then `supabase/migrations/003_history_date_order.sql` in a third query.
-6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items` and `transactions` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, then `004_stock_merge.sql`, each in a new query.
+6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
 
 For an existing installation that already ran 001 and 002, run only `003_history_date_order.sql` to activate newest-date-first History and item history. It updates the API function without rewriting stock or transactions. Backdated entries sort by their transaction date; creation time breaks ties within a date. GitHub/Netlify deployments do not automatically apply Supabase SQL migrations.
+
+To enable Merge on an existing installation, run `004_stock_merge.sql` in Supabase SQL Editor, then deploy the new website/API. It creates a private audit table and an atomic merge function; applying the migration itself does not merge any stock. The API reports an incomplete setup if the migration has not been applied yet.
 
 ### Authentication settings
 
@@ -297,6 +299,16 @@ If cutover fails before people start writing to the new app, keep using the froz
 - If an owner forgets their password, a Supabase project administrator can issue the account recovery/reset from Supabase Authentication using its supported tools. Do not make a new public owner signup flow. If using email recovery, configure SMTP and implement/test the recovery callback flow before relying on in-app email links; this version uses administrator-assisted recovery.
 - For staff password resets, use **Profile → People → person → Reset password**. Give the temporary password to that person directly. Their old app sessions are revoked and they must choose a new password.
 - Product/history changes are shared across users when their screens refresh. This version does not add live push updates or offline editing.
+
+### Merge stock items
+
+On Stock, choose **SELECT ITEMS** or long-press a stock row. Select two or more items, then choose **MERGE** beside **MOVE**. Choose which selected item to keep, press **CONTINUE**, check the destination and combined balance, then confirm **MERGE … ITEMS**.
+
+The retained item's size, grade and category stay as chosen. Balances, including negative balances, are added exactly; source stock rows are removed. Merging is within the current category. To combine items from different categories, use Move first, then select them together. A merge can produce a zero balance, which the normal Stock list hides.
+
+Past entries keep their original labels, dates, notes and quantities and are linked to the retained item. Both incoming and outgoing transfer links are updated so subsequent entry amendments/deletions affect the correct stock. A private `stock_merges` record stores the source snapshots, destination before/after and operator. Merge does not create a production, purchase, sale or opening entry; daily totals and grand total are preserved. The app has no automatic undo for merging.
+
+Owners can merge. Staff need **View stock**, **Add & edit products** and **Delete products**. Move continues to require Transfers. If a selected product changes after the confirmation opens, the server rejects the request; close the sheet, refresh and review the updated selection. Repeated requests cannot add the removed balances twice.
 
 ### Troubleshooting
 

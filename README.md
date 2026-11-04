@@ -50,6 +50,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.
 - History and item history show newer transaction dates first, then newer creation times within a date. Apply migration 003 to existing databases to activate this order.
+- Stock selection offers Move and Merge. Merge combines two or more items within a category into a chosen selected item, preserving total weight and historical entries. Requires edit/delete product rights and database migration 004; source snapshots are stored in the private `stock_merges` audit table.
 - Business-day totals use `APP_TIMEZONE`, default `Asia/Kolkata`.
 - Excel/CSV import replaces existing balances. Formatted Excel statements remain available for download and sharing.
 - Photos are optional: set your own `GEMINI_API_KEY` or use manual entries and Excel/CSV. Uploads are limited to 4 MB to fit the serverless request envelope.

@@ -35,7 +35,7 @@ export const PERM_GROUPS: { title: string; perms: { key: Perm; label: string; de
     title: "MANAGE",
     perms: [
       { key: "products_edit", label: "Add & edit products", desc: "Create sizes/grades, edit an item's size or grade" },
-      { key: "products_delete", label: "Delete products", desc: "Remove an item from stock" },
+      { key: "products_delete", label: "Delete products", desc: "Remove stock items; with Add & edit products, also merge items" },
       { key: "opening_import", label: "Opening stock import", desc: "Import from Excel/CSV or photo" },
       { key: "txn_edit", label: "Edit & delete past entries", desc: "Amend or delete entries in History" },
     ],

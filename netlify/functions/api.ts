@@ -134,6 +134,14 @@ export default async function handler(request:Request) {
       const buffer=await stockExcel(items,timezone);
       return new Response(new Uint8Array(buffer),{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="Stock_Statement.xlsx"','Cache-Control':'no-store'}});
     }
+    if(path==='/stock/merge' && request.method==='POST') {
+      const input=await body(request);
+      const {data,error}=await db.rpc('millstock_merge',{
+        p_user_id:identity.user.id,p_session_id:sessionId,p_body:input,p_timezone:timezone,
+      });
+      if(error?.code==='PGRST202') throw new HttpError(503,'Stock merge setup is incomplete. Apply database update 004, then retry.');
+      check(error); return json(data);
+    }
     if((path==='/stock/import'||path==='/entries/extract') && request.method==='POST') {
       assert(!user.must_change_password,"Change your password first.",403);
       assert(user.role==='admin'||user.perms.includes('opening_import'),"You do not have permission to import.",403);

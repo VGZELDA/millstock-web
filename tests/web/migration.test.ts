@@ -21,7 +21,7 @@ test('legacy import is atomic, verifies totals and refuses a second import',asyn
   const db=new PGlite();
   try {
     await db.exec('create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);');
-    for(const name of ['001_millstock.sql','002_legacy_import.sql','003_history_date_order.sql']) await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`,import.meta.url),'utf8'));
+    for(const name of ['001_millstock.sql','002_legacy_import.sql','003_history_date_order.sql','004_stock_merge.sql']) await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`,import.meta.url),'utf8'));
     const prepared=prepareLegacy(backup()); const broken=structuredClone(prepared); broken.report.totals.main=99;
     await assert.rejects(db.query('select millstock_import_legacy($1::jsonb)',[JSON.stringify(broken)]),/totals do not match/);
     assert.equal((await db.query<{n:number}>('select count(*)::int n from stock_items')).rows[0].n,0);

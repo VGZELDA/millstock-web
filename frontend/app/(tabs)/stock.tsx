@@ -6,10 +6,11 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Tex
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, Category, CATEGORY_LABELS, fmtMT, sizeLabel, StockItem, Summary } from "@/src/api";
+import { api, Category, CATEGORY_LABELS, fmtMT, MergeStockRequest, MergeStockResult, sizeLabel, StockItem, Summary } from "@/src/api";
 import { usesNativeTabs } from "@/src/navigation";
 import { useToast } from "@/src/components/toast";
 import { EntryHome } from "@/src/components/entry-home";
+import { MergeStockSheet } from "@/src/components/merge-stock-sheet";
 import { useCan } from "@/src/perms";
 import { useAuth } from "@/src/auth";
 import { exportStockExcel } from "@/src/utils/stock-excel";
@@ -27,6 +28,8 @@ function StockScreen() {
   const { colors } = useTheme();
   const can = useCan();
   const { user } = useAuth();
+  const canMerge = can("products_edit") && can("products_delete");
+  const canSelect = can("transfer") || canMerge;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const bottomChrome = usesNativeTabs ? insets.bottom : 0;
@@ -68,8 +71,11 @@ function StockScreen() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState(false);
+  const [moveChoices, setMoveChoices] = useState(false);
+  const [mergeItems, setMergeItems] = useState<StockItem[] | null>(null);
   const visibleSel = (stock.data ?? []).filter((i) => selected.has(i.item_id));
-  const selTotal = visibleSel.reduce((s, i) => s + i.weight_mt, 0);
+  const selTotal = visibleSel.reduce((s, i) => s + Math.round(i.weight_mt * 1000), 0) / 1000;
+  const mergeAvailable = visibleSel.length >= 2 && visibleSel.length <= 500;
   const toggle = (id: string) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -80,8 +86,17 @@ function StockScreen() {
   const exitSelect = () => {
     setSelectMode(false);
     setSelected(new Set());
+    setMoveChoices(false);
+    setMergeItems(null);
   };
   const allSelected = !!stock.data?.length && visibleSel.length === stock.data.length;
+  const mergeSelected = async (request: MergeStockRequest) => {
+    const result = await api<MergeStockResult>("/stock/merge", { method: "POST", body: request });
+    for (const id of request.item_ids) qc.removeQueries({ queryKey: ["item", id], exact: true });
+    void qc.invalidateQueries();
+    toast(`${result.merged_items} items merged into ${sizeLabel(result.target)} · ${result.target.grade} · ${fmtMT(result.total_mt)} MT`);
+    exitSelect();
+  };
   const moveSelected = async (to: Category) => {
     if (!visibleSel.length) return toast("Select at least one item", "error");
     setMoving(true);
@@ -225,7 +240,7 @@ function StockScreen() {
           data={stock.data}
           keyExtractor={(i) => i.item_id}
           refreshControl={<RefreshControl refreshing={stock.isRefetching} onRefresh={refresh} tintColor={colors.brand} />}
-          contentContainerStyle={{ paddingBottom: bottomChrome + (selectMode ? 140 : 96) }}
+          contentContainerStyle={{ paddingBottom: bottomChrome + (selectMode ? (moveChoices ? 220 : 170) : 96) }}
           ListHeaderComponent={
             stock.data && stock.data.length > 0 ? (
               <View style={styles.listHead}>
@@ -244,8 +259,8 @@ function StockScreen() {
                       <Text style={styles.headLink}>{allSelected ? "NONE" : "ALL"}</Text>
                     </Pressable>
                   )}
-                  {can("transfer") && <Pressable testID="select-mode-button" hitSlop={12} onPress={() => (selectMode ? exitSelect() : setSelectMode(true))}>
-                    <Text style={styles.headLink}>{selectMode ? "CANCEL" : "SELECT TO MOVE"}</Text>
+                  {canSelect && <Pressable testID="select-mode-button" hitSlop={12} disabled={moving} onPress={() => (selectMode ? exitSelect() : setSelectMode(true))}>
+                    <Text style={styles.headLink}>{selectMode ? "CANCEL" : "SELECT ITEMS"}</Text>
                   </Pressable>}
                 </View>
               </View>
@@ -267,7 +282,7 @@ function StockScreen() {
               <Pressable
                 testID={`stock-item-${item.item_id}`}
                 onPress={() => (selectMode ? toggle(item.item_id) : router.push(`/item/${item.item_id}`))}
-                onLongPress={can("transfer") ? () => {
+                onLongPress={canSelect ? () => {
                   setSelectMode(true);
                   toggle(item.item_id);
                 } : undefined}
@@ -308,7 +323,25 @@ function StockScreen() {
 
       {selectMode ? (
         <View style={[styles.moveBar, { bottom: bottomChrome + 16 }]} testID="bulk-move-bar">
-          <Text style={styles.moveLabel}>{moving ? "MOVING…" : `MOVE ${visibleSel.length} TO`}</Text>
+          <Text style={styles.moveLabel}>{moving ? "MOVING…" : `${visibleSel.length} SELECTED · ${fmtMT(selTotal)} MT`}</Text>
+          <View style={styles.moveRow}>
+            {can("transfer") && <Pressable accessibilityRole="button" testID="bulk-move-button" disabled={moving || !visibleSel.length}
+              onPress={() => setMoveChoices(open => !open)}
+              style={({ pressed }) => [styles.moveBtn, styles.bulkAction, (moving || !visibleSel.length) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
+              <MaterialDesignIcons name="swap-horizontal" size={20} color={colors.onBrandPrimary} />
+              <Text style={styles.moveBtnText}>MOVE</Text>
+            </Pressable>}
+            {canMerge && <Pressable accessibilityRole="button" testID="bulk-merge-button" disabled={moving || !mergeAvailable}
+              onPress={() => { setMoveChoices(false); setMergeItems([...visibleSel]); }}
+              style={({ pressed }) => [styles.moveBtn, styles.bulkAction, (moving || !mergeAvailable) && { opacity: 0.5 }, pressed && { opacity: 0.8 }]}>
+              <MaterialDesignIcons name="merge" size={20} color={colors.onBrandPrimary} />
+              <Text style={styles.moveBtnText}>MERGE</Text>
+            </Pressable>}
+          </View>
+          {canMerge && visibleSel.length < 2 && <Text style={styles.moveHint}>Select 2 or more items to merge.</Text>}
+          {canMerge && visibleSel.length > 500 && <Text style={styles.moveHint}>Select up to 500 items to merge at once.</Text>}
+          {moveChoices && can("transfer") && <>
+          <Text style={styles.moveLabel}>MOVE TO</Text>
           <View style={styles.moveRow}>
             {(["main", "end_cutting", "under_over"] as Category[])
               .filter((c) => c !== category)
@@ -326,6 +359,7 @@ function StockScreen() {
                 </Pressable>
               ))}
           </View>
+          </>}
         </View>
       ) : (
         <>
@@ -347,6 +381,7 @@ function StockScreen() {
       </Pressable>}
         </>
       )}
+      {mergeItems && <MergeStockSheet items={mergeItems} onMerge={mergeSelected} onClose={() => { setMergeItems(null); refresh(); }} />}
     </View>
   );
 }
@@ -379,6 +414,8 @@ const useStyles = makeStyles((c) => ({
   },
   moveLabel: { color: c.onSurfaceInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
   moveRow: { flexDirection: "row", gap: spacing.sm },
+  bulkAction: { flexDirection: "row", gap: spacing.sm },
+  moveHint: { color: c.onSurfaceInverse, fontSize: 11 },
   moveBtn: { flex: 1, height: 48, backgroundColor: c.brandPrimary, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xs },
   moveBtnText: { color: c.onBrandPrimary, fontWeight: "900", fontSize: font.sm, letterSpacing: 0.5 },
   grand: { flexShrink: 1, fontSize: font.xxl, fontWeight: "800", color: c.brandPrimary, fontFamily: mono },

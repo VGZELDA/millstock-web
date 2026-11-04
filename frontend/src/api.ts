@@ -63,6 +63,21 @@ export type StockItem = {
   updated_at: string;
 };
 
+export type MergeStockRequest = {
+  item_ids: string[];
+  target_item_id: string;
+  expected_updated_at: Record<string, string>;
+};
+
+export type MergeStockResult = {
+  merge_id: string;
+  merged_items: number;
+  removed_items: number;
+  merged_weight_mt: number;
+  total_mt: number;
+  target: StockItem;
+};
+
 export type Transaction = {
   txn_id: string;
   item_id: string;
