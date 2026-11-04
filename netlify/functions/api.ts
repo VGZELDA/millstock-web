@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHash, randomBytes } from "node:crypto";
 import { assert, HttpError, password, phoneEmail, phoneNumber, tokenSessionId } from "../lib/validation.js";
 import { parseImport, stockExcel, type Stock } from "../lib/spreadsheets.js";
-import { extractPhoto } from "../lib/photo-extract.js";
+import { dispatchPhotoJob, type PhotoDeploy } from "../lib/photo-jobs.js";
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type":"application/json", "Cache-Control":"no-store" } });
 const options = { auth: { persistSession:false, autoRefreshToken:false } };
@@ -36,7 +36,7 @@ async function body(request:Request) {
   } catch(error) { if(error instanceof HttpError) throw error; throw new HttpError(400,"Invalid JSON request."); }
 }
 
-export default async function handler(request:Request) {
+export default async function handler(request:Request,context?:PhotoDeploy) {
   try {
     const url=new URL(request.url);
     const path=url.pathname.replace(/^\/(?:api|\.netlify\/functions\/api)(?=\/|$)/,"") || "/";
@@ -100,6 +100,14 @@ export default async function handler(request:Request) {
       check(error); return data;
     };
     const user=await rpc('GET','/auth/me');
+    const photoRpc=async(action:string,input:unknown)=>{
+      const {data,error}=await db.rpc('millstock_photo_job',{p_user_id:identity.user.id,p_session_id:sessionId,p_action:action,p_body:input});
+      if(error?.code==='PGRST202') throw new HttpError(503,'Photo scan setup is incomplete. Apply database update 006, then retry.');
+      check(error); return data;
+    };
+    if(/^\/entries\/extract\/[0-9a-f-]{36}$/i.test(path) && request.method==='GET') {
+      return json(await photoRpc('status',{job_id:path.split('/')[3]}));
+    }
 
     if(path==='/auth/logout' && request.method==='POST') {
       const {error}=await db.from('app_sessions').delete().eq('session_id',sessionId).eq('user_id',identity.user.id); check(error);
@@ -157,13 +165,18 @@ export default async function handler(request:Request) {
       const form=await request.formData(); const file=form.get('file');
       assert(file instanceof File && file.size>0,"Select a file.",400); assert(file.size<=4*1024*1024,"Upload a file smaller than 4 MB.",413);
       if(path==='/stock/import') return json(await rpc('POST','/stock/import-rows',{rows:await parseImport(file)}));
-      await limit(db,`photo:${user.user_id}`,30,3600);
       assert(process.env.GEMINI_API_KEY,"Photo scanning is optional and has not been configured. Enter rows manually or import Excel/CSV.",503);
       const bytes=Buffer.from(await file.arrayBuffer());
       const mime=bytes.subarray(0,3).equals(Buffer.from([255,216,255]))?'image/jpeg':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP'?'image/webp':null;
       assert(mime,"Upload a JPEG, PNG or WEBP photo.",400);
-      const grades = await rpc('GET','/grades') as string[];
-      return json(await extractPhoto(bytes,mime,process.env.GEMINI_API_KEY!,process.env.GEMINI_MODEL,grades));
+      const job=await photoRpc('create',{mime,image_base64:bytes.toString('base64')});
+      try { await dispatchPhotoJob(job.job_id,job.worker_token,context); }
+      catch(error) {
+        const {error:finishError}=await db.rpc('ms_photo_finish',{p_job_id:job.job_id,p_token:job.worker_token,p_result:null,p_error:'Could not start the photo worker. Try scanning again.'});
+        if(finishError) console.error('Photo dispatch cleanup failed',{code:finishError.code});
+        throw error;
+      }
+      return json({job_id:job.job_id,status:'queued'},202);
     }
     return json(await rpc(request.method,path,request.method==='GET'?{}:await body(request)));
   } catch(error) {

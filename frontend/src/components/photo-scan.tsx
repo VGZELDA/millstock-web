@@ -1,46 +1,60 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
 
-import { API_BASE, getApiToken } from "@/src/api";
+import { api, API_BASE, getApiToken } from "@/src/api";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 import { uploadForm } from "@/src/utils/upload";
 import { prepareScanImage } from "@/src/utils/scan-image";
+import { waitForPhotoScan, type PhotoExtraction, type PhotoJob } from "@/src/utils/photo-job";
 
-export type Extracted = {
-  type: "production" | "sale" | "purchase" | null;
-  date: string | null;
-  rows: { size: string; grade: string; weight_mt: number | null; category?: "main" | "end_cutting" | "under_over" | null }[];
-};
+export type Extracted = PhotoExtraction;
 
 export function PhotoScan({ onResult, onError }: { onResult: (d: Extracted) => void; onError: (msg: string) => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [progress, setProgress] = useState("Preparing photo…");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => { active.current?.abort(); }, []);
 
   const send = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (active.current) return;
+    const controller = new AbortController(); active.current = controller;
     setBusy(true);
+    setProgress("Preparing photo…");
     let cleanup = () => {};
     try {
       const prepared = await prepareScanImage({ uri: asset.uri, name: asset.fileName ?? "sheet.jpg", mimeType: asset.mimeType ?? "image/jpeg" });
       cleanup = prepared.cleanup;
+      if (controller.signal.aborted) return;
+      setProgress("Uploading photo…");
       const resp = await uploadForm(`${API_BASE}/entries/extract`, {
         files: { file: prepared.file },
         headers: { Authorization: `Bearer ${getApiToken()}` },
+        signal: controller.signal,
       });
       let data: any;
       try { data = await resp.json(); }
-      catch { throw new Error(`Photo service returned an unreadable response (HTTP ${resp.status}). Please try again; if it repeats, check the Netlify api function logs.`); }
+      catch { throw new Error(resp.status === 504 ? "The photo upload timed out. Please retry; if it repeats, check Netlify’s api function logs." : `Photo service returned an unreadable response (HTTP ${resp.status}). Please try again; if it repeats, check the Netlify api function logs.`); }
       if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not read the photo");
-      if (!data || !Array.isArray(data.rows)) throw new Error("The photo reader returned incomplete entries. Please try again with a cropped page.");
-      onResult(data);
+      // Accept the previous synchronous format during rolling deployments too.
+      if (data && Array.isArray(data.rows)) onResult(data);
+      else {
+        if (resp.status !== 202 || typeof data?.job_id !== "string") throw new Error("The photo reader did not start. Refresh the app and try again.");
+        setProgress("Waiting for photo reader…");
+        const result = await waitForPhotoScan(signal => api<PhotoJob>(`/entries/extract/${data.job_id}`, { signal }),
+          status => setProgress(status === "queued" ? "Waiting for photo reader…" : "Reading photo… This may take a few minutes."), controller.signal);
+        if (!controller.signal.aborted) onResult(result);
+      }
     } catch (e: any) {
-      onError(e.message ?? "Could not read the photo");
+      if (!controller.signal.aborted) onError(e.message ?? "Could not read the photo");
     } finally {
       cleanup();
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
+      if (active.current === controller) active.current = null;
     }
   };
 
@@ -72,7 +86,7 @@ export function PhotoScan({ onResult, onError }: { onResult: (d: Extracted) => v
       {busy ? (
         <View style={styles.busy} testID="photo-scan-busy">
           <ActivityIndicator color={colors.brandPrimary} />
-          <Text style={styles.busyText}>Reading photo…</Text>
+          <Text style={[styles.busyText, { flex: 1 }]}>{progress}</Text>
         </View>
       ) : (
         <View style={styles.row}>

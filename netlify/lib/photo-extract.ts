@@ -110,7 +110,7 @@ export async function extractPhoto(bytes: Buffer, mime: string, key: string, con
   try {
     response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key.trim() },
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(90000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: 'Extract register data faithfully. Return structured JSON only. Leave uncertain characters and values null rather than guessing.' }] },
         contents: [{ parts: [
