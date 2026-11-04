@@ -26,10 +26,12 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run `supabase/migrations/002_legacy_import.sql` in a second query.
+5. Run `supabase/migrations/002_legacy_import.sql` in a second query, then `supabase/migrations/003_history_date_order.sql` in a third query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items` and `transactions` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
+
+For an existing installation that already ran 001 and 002, run only `003_history_date_order.sql` to activate newest-date-first History and item history. It updates the API function without rewriting stock or transactions. Backdated entries sort by their transaction date; creation time breaks ties within a date. GitHub/Netlify deployments do not automatically apply Supabase SQL migrations.
 
 ### Authentication settings
 
@@ -90,7 +92,7 @@ If PowerShell blocks `npm.ps1`, use `npm.cmd` as shown. Do not change machine-wi
 
 ## D. Create your owner account
 
-After running both database migrations:
+After running the database migrations:
 
 ```powershell
 npm.cmd run setup:owner
@@ -303,7 +305,7 @@ If cutover fails before people start writing to the new app, keep using the froz
 | Local dev reports a timeout waiting for port 8081 | Use the updated `npm.cmd run dev` command, which skips Netlify's framework-port wait. Stop the previous dev command first. Wait for Expo to finish starting before opening localhost:8888. |
 | Login page says Supabase settings are missing | Set both `EXPO_PUBLIC_` values in Netlify Builds and redeploy. |
 | API says server not configured | Set all three server Supabase variables in Functions and redeploy. |
-| SQL function/table not found | Run both migrations in order on the same project used by Netlify. |
+| SQL function/table not found | Run the migrations in numeric order on the same project used by Netlify. |
 | Owner Auth login works but app refuses access | Confirm the matching approved `admin` row exists in `profiles`; use the owner setup script on a fresh account. |
 | Staff cannot sign in | Check owner approval, password, account status and the 15-minute login window. Phone numbers are usernames, not OTP sign-ins. |
 | New request fails | Check signup IP limits, Netlify function logs and existing phone usernames. Removed/rejected users can request again using their existing password; an unknown password needs administrator assistance. |

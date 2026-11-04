@@ -49,6 +49,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - Owner accounts are explicitly created using the setup script. Public sign-up never grants owner access.
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.
+- History and item history show newer transaction dates first, then newer creation times within a date. Apply migration 003 to existing databases to activate this order.
 - Business-day totals use `APP_TIMEZONE`, default `Asia/Kolkata`.
 - Excel/CSV import replaces existing balances. Formatted Excel statements remain available for download and sharing.
 - Photos are optional: set your own `GEMINI_API_KEY` or use manual entries and Excel/CSV. Uploads are limited to 4 MB to fit the serverless request envelope.

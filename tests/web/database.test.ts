@@ -15,6 +15,7 @@ async function api(method:string,path:string,body:unknown={},query:unknown={},us
 before(async()=>{
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);`);
   await db.exec(await readFile(new URL('../../supabase/migrations/001_millstock.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../supabase/migrations/003_history_date_order.sql',import.meta.url),'utf8'));
   await db.exec(`insert into auth.users values ('${owner}'),('${staff}');
     insert into profiles(user_id,email,name,role,status,auth) values('${owner}','owner@example.com','Owner','admin','approved','email');
     insert into profiles(user_id,email,name,phone,role,status,auth,perms) values('${staff}','staff@example.com','Operator','9876543210','staff','approved','phone',array['production']);
