@@ -25,9 +25,9 @@ export const PERM_GROUPS: { title: string; perms: { key: Perm; label: string; de
   {
     title: "ENTER",
     perms: [
-      { key: "production", label: "Production entry", desc: "Add production — single, multi entry, photo" },
-      { key: "purchase", label: "Purchase entry", desc: "Add purchases — single, multi entry, photo" },
-      { key: "sale", label: "Sales / dispatch entry", desc: "Add sales, incl. move remaining after sale" },
+      { key: "production", label: "Production entry", desc: "Add production — one or multiple rows" },
+      { key: "purchase", label: "Purchase entry", desc: "Add purchases — one or multiple rows" },
+      { key: "sale", label: "Sales / dispatch entry", desc: "Add sales — one or multiple rows, incl. move remaining after sale" },
       { key: "transfer", label: "Transfers", desc: "Move stock to/from End Cutting and Under/Over" },
     ],
   },

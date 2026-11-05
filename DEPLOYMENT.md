@@ -26,7 +26,7 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, then `006_photo_scan_jobs.sql`, each in a new query.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, then `007_staff_multi_entry.sql`, each in a new query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
@@ -38,6 +38,8 @@ To enable Merge on an existing installation, run `004_stock_merge.sql` in Supaba
 To enable bulk date/type changes, run `005_bulk_entry_edit.sql` in Supabase SQL Editor after the earlier migrations. It creates a private audit table and an atomic edit function, without changing existing entries. Deploy the updated website/API and refresh the app. The API reports an incomplete setup if update 005 is missing.
 
 To enable background photo scans on an existing installation, run `006_photo_scan_jobs.sql` after the earlier migrations. This adds temporary private scan jobs without modifying stock or history. Deploy the updated code, confirm `photo-scan-background` and the scheduled `photo-cleanup` function appear in Netlify, then refresh the app. Missing migration 006 produces a clear setup error. See section L for activation checks.
+
+To enable staff multi entry, run `007_staff_multi_entry.sql` after the earlier migrations. This removes the database's owner-only multi-row check while keeping the existing Production/Purchase/Sale permission checks, 200-row limit, atomic writes and newest-date-first History. It replaces only the API function and does not rewrite stock or history. Deploy the new frontend and refresh or sign in again as staff. A code deployment alone cannot remove the old database check. Do not rerun an earlier migration after 007, since it would restore that older API function.
 
 ### Authentication settings
 
@@ -246,7 +248,7 @@ Then check:
 3. Product count differences are exactly the reported grade merges. Zero-balance products are hidden from the stock list, but still exist for entry suggestions.
 4. History contains old entries, including entries from deleted products. Compare a date range and its type totals. The screen defaults to the newest 500 entries; narrower filters help inspect old history.
 5. Excel downloads and opens with the correct totals and weights.
-6. Request staff access, approve one entry permission, and confirm the staff login can use only that action. Multi-entry remains owner-only.
+6. Request staff access, approve one entry permission, and confirm the staff login can use only that action. Staff can enter one or multiple rows for each granted Production/Purchase/Sale type. With View stock, choose **MULTI ENTRY** on Stock; without it, use **ADD PRODUCTION / ADD PURCHASE / ADD SALE** on Entry to open the same multiple-row form. Enter two rows, save, and verify the quantities/operator in History from an authorized account. Photo scanning additionally requires Opening stock import permission; this update does not automatically grant it.
 7. Remove that test staff account's access and verify its next action fails.
 8. Open a deep link such as `/history` and reload; it should show the app rather than a hosting 404.
 9. Open on both your phone and computer. Check camera/gallery behavior only if you enable photo scanning.

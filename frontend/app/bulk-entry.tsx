@@ -12,7 +12,6 @@ import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
 import { useCan } from "@/src/perms";
-import { useAuth } from "@/src/auth";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type EntryType = "production" | "purchase" | "sale";
@@ -40,9 +39,6 @@ export default function BulkEntry() {
   const toast = useToast();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/stock"));
   const can = useCan();
-  const { user } = useAuth();
-  // Multi entry (many rows + photo) is owner-only; staff get a one-entry form.
-  const single = user?.role !== "admin";
   // Inputters always see balances while typing; staff without View stock read them from /catalog.
   const showBal = can("view_stock");
   const types = (["production", "purchase", "sale"] as EntryType[]).filter((t) => can(t));
@@ -55,7 +51,7 @@ export default function BulkEntry() {
   const [type, setType] = useState<EntryType>(types.includes(params.type as EntryType) ? (params.type as EntryType) : (types[0] ?? "production"));
   const [date, setDate] = useState(toDMY(today()));
   const [note, setNote] = useState("");
-  const [rows, setRows] = useState<Row[]>(() => (single ? [newRow()] : [newRow(), newRow(), newRow()]));
+  const [rows, setRows] = useState<Row[]>(() => [newRow(), newRow(), newRow()]);
   const [focus, setFocus] = useState<{ key: number; field: "size" | "grade" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -124,6 +120,7 @@ export default function BulkEntry() {
 
   const save = async () => {
     setError(null);
+    if (!types.includes(type)) return setError("You do not have permission to enter this type. Ask the owner.");
     const isoDate = fromDMY(date);
     if (!isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
     const used = rows.filter((r) => r.item || r.size.trim() || r.grade.trim() || r.weight.trim());
@@ -151,10 +148,9 @@ export default function BulkEntry() {
         `${res.count} ${type} entries saved · ${fmtMT(res.total_mt)} MT` +
           (res.created_products ? ` · ${res.created_products} new product${res.created_products > 1 ? "s" : ""}` : ""),
       );
-      if (single) {
-        setRows([newRow()]);
-        setError(null);
-      } else goBack();
+      goBack();
+    } catch (e: any) {
+      setError(e.message ?? "Could not save the entries. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -168,11 +164,11 @@ export default function BulkEntry() {
         <Pressable testID="bulk-close-button" onPress={goBack} style={styles.iconBtn} hitSlop={8}>
           <MaterialDesignIcons name="close" size={26} color={colors.onSurface} />
         </Pressable>
-        <Text style={styles.title}>{single ? `ADD ${type === "sale" ? "SALE" : type.toUpperCase()}` : `MULTI ENTRY${types.length === 1 ? ` · ${type.toUpperCase()}` : ""}`}</Text>
+        <Text style={styles.title}>{`MULTI ENTRY${types.length === 1 ? ` · ${type.toUpperCase()}` : ""}`}</Text>
       </View>
 
       <KeyboardAwareScrollView bottomOffset={96} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
-        {!single && <PhotoScan onResult={applyExtracted} onError={(m) => toast(m, "error")} />}
+        {can("opening_import") && types.length > 0 && <PhotoScan onResult={applyExtracted} onError={(m) => toast(m, "error")} />}
         {types.length > 1 && <Segmented
           testPrefix="bulk-type"
           value={type}
@@ -314,21 +310,21 @@ export default function BulkEntry() {
             </View>
           );
         })}
-        {!single && <Pressable testID="bulk-add-row-button" onPress={() => setRows((rs) => [...rs, newRow()])} style={({ pressed }) => [styles.addRow, pressed && { opacity: 0.7 }]}>
+        <Pressable testID="bulk-add-row-button" onPress={() => setRows((rs) => [...rs, newRow()])} style={({ pressed }) => [styles.addRow, pressed && { opacity: 0.7 }]}>
           <MaterialDesignIcons name="plus" size={20} color={colors.onSurface} />
           <Text style={styles.addRowText}>ADD ROW</Text>
-        </Pressable>}
+        </Pressable>
 
-        {!single && <View style={styles.totalBox}>
+        <View style={styles.totalBox}>
           <Text style={styles.totalLabel}>TOTAL {label}</Text>
           <Text style={styles.totalVal} testID="bulk-total">{fmtMT(total)} MT</Text>
-        </View>}
+        </View>
       </KeyboardAwareScrollView>
 
       <KeyboardStickyView offset={{ opened: insets.bottom }}>
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
           {error && <Text style={[styles.error, { marginBottom: spacing.sm }]} testID="bulk-error">{error}</Text>}
-          <PrimaryButton testID="bulk-save-button" label={single ? "SAVE ENTRY" : `SAVE ALL ${label}`} onPress={save} loading={saving} />
+          <PrimaryButton testID="bulk-save-button" label={`SAVE ALL ${label}`} onPress={save} loading={saving} disabled={types.length === 0} />
         </View>
       </KeyboardStickyView>
     </View>

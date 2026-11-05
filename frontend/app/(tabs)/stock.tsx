@@ -12,7 +12,6 @@ import { useToast } from "@/src/components/toast";
 import { EntryHome } from "@/src/components/entry-home";
 import { MergeStockSheet } from "@/src/components/merge-stock-sheet";
 import { useCan } from "@/src/perms";
-import { useAuth } from "@/src/auth";
 import { exportStockExcel } from "@/src/utils/stock-excel";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
@@ -27,7 +26,6 @@ function StockScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const can = useCan();
-  const { user } = useAuth();
   const canMerge = can("products_edit") && can("products_delete");
   const canSelect = can("transfer") || canMerge;
   const insets = useSafeAreaInsets();
@@ -363,7 +361,7 @@ function StockScreen() {
         </View>
       ) : (
         <>
-      {user?.role === "admin" && <Pressable
+      {(can("production") || can("purchase") || can("sale")) && <Pressable
         testID="multi-entry-fab"
         onPress={() => router.push("/bulk-entry")}
         style={({ pressed }) => [styles.fab, styles.fabLeft, { bottom: bottomChrome + 16 }, pressed && { transform: [{ scale: 0.96 }] }]}

@@ -31,7 +31,7 @@ export function EntryHome() {
       testID="entry-home-screen"
     >
       <Text style={styles.title}>ENTRY</Text>
-      <Text style={styles.sub}>Hello {user?.name?.split(" ")[0]}. Pick what to enter — one entry at a time.</Text>
+      <Text style={styles.sub}>Hello {user?.name?.split(" ")[0]}. Pick what to enter. You can add one or multiple rows.</Text>
       <View style={styles.list}>
         {actions.map((a, i) => (
           <Pressable

@@ -16,6 +16,7 @@ before(async()=>{
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key);`);
   await db.exec(await readFile(new URL('../../supabase/migrations/001_millstock.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../supabase/migrations/003_history_date_order.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../../supabase/migrations/007_staff_multi_entry.sql',import.meta.url),'utf8'));
   await db.exec(`insert into auth.users values ('${owner}'),('${staff}');
     insert into profiles(user_id,email,name,role,status,auth) values('${owner}','owner@example.com','Owner','admin','approved','email');
     insert into profiles(user_id,email,name,phone,role,status,auth,perms) values('${staff}','staff@example.com','Operator','9876543210','staff','approved','phone',array['production']);
@@ -62,10 +63,13 @@ test('opening import replaces balances, accepts mixed totals, reports invalid ro
   assert.equal(mixed[0].grade,'MIXED');
 });
 
-test('server enforces staff permissions, owner-only multi entry and forced password change',async()=>{
+test('server permits staff multi entry for granted types while enforcing other permissions and password change',async()=>{
   await assert.rejects(api('GET','/stock',{}, {},staff,staffSession),/permission/);
   const catalog=await api('GET','/catalog',{}, {},staff,staffSession); assert.ok(catalog.length>0);
-  await assert.rejects(api('POST','/entries/bulk',{type:'production',rows:[{size:'100x5',grade:'X',weight_mt:1},{size:'100x6',grade:'X',weight_mt:1}]},{},staff,staffSession),/owner only/);
+  const batch={type:'production',rows:[{size:'100x5',grade:'X',weight_mt:1},{size:'100x6',grade:'X',weight_mt:1}]};
+  assert.equal((await api('POST','/entries/bulk',batch,{},staff,staffSession)).count,2);
+  await assert.rejects(api('POST','/entries/bulk',{...batch,type:'purchase'},{},staff,staffSession),/permission/);
+  await assert.rejects(api('POST','/entries/bulk',{...batch,type:'sale'},{},staff,staffSession),/permission/);
   await api('POST','/entries/bulk',{type:'production',rows:[{size:'100x5',grade:'X',weight_mt:1}]},{},staff,staffSession);
   await db.exec(`update profiles set must_change_password=true where user_id='${staff}'`);
   assert.equal((await api('GET','/auth/me',{}, {},staff,staffSession)).must_change_password,true);
