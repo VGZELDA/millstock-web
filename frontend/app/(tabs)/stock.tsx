@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Tex
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, Category, CATEGORY_LABELS, fmtMT, MergeStockRequest, MergeStockResult, sizeLabel, StockItem, Summary } from "@/src/api";
+import { api, Category, CATEGORY_LABELS, fmtMT, gradeKey, MergeStockRequest, MergeStockResult, sizeLabel, StockItem, Summary } from "@/src/api";
 import { usesNativeTabs } from "@/src/navigation";
 import { useToast } from "@/src/components/toast";
 import { EntryHome } from "@/src/components/entry-home";
@@ -50,6 +50,16 @@ function StockScreen() {
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => api<Summary>("/stock/summary") });
   const grades = useQuery({ queryKey: ["grades"], queryFn: () => api<string[]>("/grades") });
+  const gradeSearch = gradeKey(q);
+  const gradeRank = (g: string) => {
+    const key = gradeKey(g);
+    return key === gradeSearch ? 0 : key.startsWith(gradeSearch) ? 1 : 2;
+  };
+  const suggestedGrades = (grades.data ?? [])
+    .filter(g => !gradeSearch || gradeKey(g).includes(gradeSearch))
+    .sort((a, b) => gradeRank(a) - gradeRank(b) || a.localeCompare(b));
+  // Keep the active filter visible even if the search now matches other grades.
+  const gradeButtons = grade ? [grade, ...suggestedGrades.filter(g => g !== grade)] : suggestedGrades;
   const params = new URLSearchParams({ category, ...(grade ? { grade } : {}), ...(q ? { q } : {}) }).toString();
   // Zero-balance items are hidden from the list (negatives still show).
   const stock = useQuery({
@@ -200,12 +210,13 @@ function StockScreen() {
           ) : null}
         </View>
         <ScrollView
+          key={gradeSearch}
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.chipRow}
           contentContainerStyle={styles.chipRowContent}
         >
-          {[null, ...(grades.data ?? [])].map((g) => {
+          {[null, ...gradeButtons].map((g) => {
             const active = g === grade;
             return (
               <Pressable
