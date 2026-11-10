@@ -73,3 +73,18 @@ This change requires no database migration or environment settings.
 5. On History → Filter, try the same separator variants in Size. They must find the same entries. Decimal values such as `1250.5-8.5` retain their decimal points and their written order.
 
 CSV/XLSX and photo-result normalization have automated coverage. Ordinary entries/imports now preserve a third dimension instead of discarding it; blank mixed-size opening totals remain supported. Photo processing is disabled in this isolated preview. Production needs migration **009_consistent_size_matching.sql** after 008; neither migration has been applied to the remote project by this local work.
+
+
+## Add tab: entries and products
+
+Open http://localhost:8082 (start `npm.cmd run preview:duplicates` if needed). This isolated preview uses disposable sample data. Owner: `owner@preview.local` / `preview-only`; staff: `9876543210` / `preview-only`.
+
+1. On Stock, confirm the floating Multi Entry and Add Product buttons are gone. Bottom navigation should read Add, Stock, History, Profile for the owner.
+2. Click Add. Entries is selected, with the existing multi-row form, date picker and photo controls. Switch to Add Product to see the original product form. The bottom bar stays visible in both modes.
+3. Type an unsaved field, switch modes and return. The form should be blank. Leave Add for another tab and return: Entries should be selected with fresh rows and today's date.
+4. Save a typed entry with a unique weight, then check Stock and History. Save a new product via Add Product and check Stock (enable Show Zero if its opening weight is zero). After saving, the current form clears for another entry/product.
+5. Try today's Production / `1250x8` / EN31 / `1.250`. The duplicate review must still open. Back to Form must keep the draft; Discard must not increase stock.
+6. Sign in as preview staff. Add must show Entries only, without Add Product or Import. Existing Production/Purchase/Sale permissions still apply. With a product-only account, Add opens Add Product directly and Stock is hidden unless View stock is granted. With no creation/import permissions, Add is hidden.
+7. Open an existing product's edit screen from its detail page. It must still show the saved values and Save Changes, separate from the new-product form.
+
+Photo extraction is disabled in this isolated preview. This navigation change requires no additional Supabase migration or Netlify environment variables. It is committed locally and will only become public after an explicitly requested push and Netlify deployment.

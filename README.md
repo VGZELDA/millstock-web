@@ -73,3 +73,5 @@ The migration preserves stock balances, categories, item/transaction IDs (remapp
 Old passwords and login sessions are not copied. Staff request access again and the owner reapplies permissions using the exported user reference. Keep the original JSON backup: it includes historical metadata even when there is no corresponding new Supabase login.
 
 This is a connected web app; it needs internet access. It does not add offline stock editing or an app-store package.
+
+Entry and product creation are available under **Add**, before Stock in the bottom navigation. Add opens Entries by default; users with product-edit permission can switch to Add Product. Form drafts reset when switching modes or leaving the tab.

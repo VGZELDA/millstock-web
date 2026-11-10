@@ -1,7 +1,7 @@
 import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, Category, CATEGORY_LABELS, fmtMT, gradeKey, MergeStockRequest, MergeStockResult, sizeLabel, StockItem, Summary } from "@/src/api";
 import { usesNativeTabs } from "@/src/navigation";
 import { useToast } from "@/src/components/toast";
-import { EntryHome } from "@/src/components/entry-home";
+import { homeRoute } from "@/src/home";
 import { MergeStockSheet } from "@/src/components/merge-stock-sheet";
 import { useCan } from "@/src/perms";
 import { useAuth } from "@/src/auth";
@@ -21,7 +21,8 @@ const CATS: Category[] = ["main", "end_cutting", "under_over"];
 
 function StockTab() {
   const can = useCan();
-  return can("view_stock") ? <StockScreen /> : <EntryHome />;
+  const { user } = useAuth();
+  return can("view_stock") ? <StockScreen /> : <Redirect href={homeRoute(user)} />;
 }
 
 function StockScreen() {
@@ -264,7 +265,7 @@ function StockScreen() {
           data={stock.data}
           keyExtractor={(i) => i.item_id}
           refreshControl={<RefreshControl refreshing={stock.isRefetching} onRefresh={refresh} tintColor={colors.brand} />}
-          contentContainerStyle={{ paddingBottom: bottomChrome + (selectMode ? (moveChoices ? 220 : 170) : 96) }}
+          contentContainerStyle={{ paddingBottom: bottomChrome + (selectMode ? (moveChoices ? 220 : 170) : 24) }}
           ListHeaderComponent={
             stock.data && stock.data.length > 0 ? (
               <View style={styles.listHead}>
@@ -385,26 +386,7 @@ function StockScreen() {
           </View>
           </>}
         </View>
-      ) : (
-        <>
-      {(can("production") || can("purchase") || can("sale")) && <Pressable
-        testID="multi-entry-fab"
-        onPress={() => router.push("/bulk-entry")}
-        style={({ pressed }) => [styles.fab, styles.fabLeft, { bottom: bottomChrome + 16 }, pressed && { transform: [{ scale: 0.96 }] }]}
-      >
-        <MaterialDesignIcons name="format-list-numbered" size={20} color={colors.onSurface} />
-        <Text style={[styles.fabText, { color: colors.onSurface }]}>MULTI ENTRY</Text>
-      </Pressable>}
-      {can("products_edit") && <Pressable
-        testID="add-product-fab"
-        onPress={() => router.push("/add-product")}
-        style={({ pressed }) => [styles.fab, styles.fabRight, { bottom: bottomChrome + 16 }, pressed && { transform: [{ scale: 0.96 }] }]}
-      >
-        <MaterialDesignIcons name="plus" size={22} color={colors.onBrandPrimary} />
-        <Text style={styles.fabText}>ADD PRODUCT</Text>
-      </Pressable>}
-        </>
-      )}
+      ) : null}
       {mergeItems && <MergeStockSheet items={mergeItems} onMerge={mergeSelected} onClose={() => { setMergeItems(null); refresh(); }} />}
     </View>
   );
@@ -526,20 +508,6 @@ const useStyles = makeStyles((c) => ({
   emptyText: { fontSize: font.base, color: c.muted, textAlign: "center" },
   outlineBtn: { borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
-  fab: {
-    position: "absolute",
-    height: 52,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: c.brandPrimary,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    borderWidth: 2,
-    borderColor: c.onSurface,
-  },
-  fabText: { color: c.onBrandPrimary, fontWeight: "800", letterSpacing: 1 },
-  fabLeft: { left: spacing.lg, backgroundColor: c.surface },
-  fabRight: { right: spacing.lg },
 }));
 
 export default resetOnLeave(StockTab);

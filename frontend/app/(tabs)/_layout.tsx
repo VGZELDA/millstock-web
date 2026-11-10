@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 
 import { useAuth } from "@/src/auth";
-import { canSeeStockTab } from "@/src/home";
+import { canSeeAddTab, canSeeStockTab } from "@/src/home";
 import { usesNativeTabs } from "@/src/navigation";
 import { useCan } from "@/src/perms";
 import { useTheme } from "@/src/theme";
@@ -20,15 +20,20 @@ export default function TabsLayout() {
     refreshUser();
   }, [pathname, refreshUser]);
 
+  const showAdd = !!user && canSeeAddTab(user);
   const showStock = !!user && canSeeStockTab(user);
   const showHistory = can("view_history");
 
   if (usesNativeTabs) {
     return (
       <NativeTabs tintColor={colors.brandPrimary}>
+        <NativeTabs.Trigger name="add" hidden={!showAdd}>
+          <NativeTabs.Trigger.Icon sf="plus.circle.fill" />
+          <NativeTabs.Trigger.Label>Add</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
         <NativeTabs.Trigger name="stock" hidden={!showStock}>
           <NativeTabs.Trigger.Icon sf="shippingbox.fill" />
-          <NativeTabs.Trigger.Label>{can("view_stock") ? "Stock" : "Entry"}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>Stock</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="history" hidden={!showHistory}>
           <NativeTabs.Trigger.Icon sf="clock.fill" />
@@ -59,9 +64,18 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
+        name="add"
+        options={{
+          title: "Add",
+          href: showAdd ? undefined : null,
+          tabBarButtonTestID: "tab-add",
+          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="plus-circle-outline" color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
         name="stock"
         options={{
-          title: can("view_stock") ? "Stock" : "Entry",
+          title: "Stock",
           href: showStock ? undefined : null,
           tabBarButtonTestID: "tab-stock",
           tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="warehouse" color={color} size={size} />,

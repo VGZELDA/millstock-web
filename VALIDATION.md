@@ -37,3 +37,6 @@ Not yet validated against the user's cloud resources:
 - Direct Gemini image extraction using the user's key and quota.
 
 Those require the user's accounts, configuration and data. Complete the acceptance steps in [DEPLOYMENT.md](DEPLOYMENT.md) before canceling the original hosting.
+
+
+Add-tab navigation (2026-11-10): web export, root/frontend type checking and all 78 tests passed. Isolated browser checks verified Add / Stock / History / Profile ordering, removal of Stock's floating creation buttons, Entries default and reset after navigation, switching to the original product form, entry/product saves with cleared forms, and staff without product permission seeing only Entries. No remote data or cloud configuration was changed. Photo extraction was not called in this UI check.
