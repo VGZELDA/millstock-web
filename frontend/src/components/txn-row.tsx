@@ -24,6 +24,7 @@ export function TxnRow({
     purchase: { label: "PURCHASE", sign: "+", color: colors.info },
     opening: { label: "OPENING", sign: t.weight_mt >= 0 ? "+" : "", color: colors.warning },
     sale: { label: "SALE", sign: "−", color: colors.error },
+    weight_loss: { label: "WEIGHT LOSS", sign: "−", color: colors.error },
     transfer: { label: "TRANSFER", sign: "→", color: colors.brandPrimary },
   }[t.type];
 

@@ -49,7 +49,7 @@ export function useDuplicateEntry() {
           <Text style={styles.text}>Matches use date, entry type, size/grade/category and weight. Notes and the person entering the data do not affect the check.</Text>
           {review.duplicates.map(d => (
             <View key={d.row_index} style={styles.entry} testID={`duplicate-entry-${d.row_index}`}>
-              <Text style={styles.entryTitle}>ENTRY {d.row_index + 1} · {d.type.toUpperCase()} · {toDMY(d.date)}</Text>
+              <Text style={styles.entryTitle}>ENTRY {d.row_index + 1} · {d.type.replaceAll("_", " ").toUpperCase()} · {toDMY(d.date)}</Text>
               <Text style={styles.entryTitle}>{d.size_label} · {d.grade} · {fmtMT(d.weight_mt)} MT</Text>
               <Text style={styles.text}>{CATEGORY_LABELS[d.category]}</Text>
               {d.existing_count > 0 && <Text style={styles.warning}>Already saved: {d.existing_count} matching {d.existing_count === 1 ? "entry" : "entries"}.</Text>}

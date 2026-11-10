@@ -40,3 +40,6 @@ Those require the user's accounts, configuration and data. Complete the acceptan
 
 
 Add-tab navigation (2026-11-10): web export, root/frontend type checking and all 78 tests passed. Isolated browser checks verified Add / Stock / History / Profile ordering, removal of Stock's floating creation buttons, Entries default and reset after navigation, switching to the original product form, entry/product saves with cleared forms, and staff without product permission seeing only Entries. No remote data or cloud configuration was changed. Photo extraction was not called in this UI check.
+
+
+Weight Loss (2026-11-10): all **84 tests passed**, including six new PGlite tests covering deductions from all stock categories, no destination items/credits, history filtering/totals, full-balance loss, invalid inputs and atomic rollback, correction/deletion, staff permissions and session checks, duplicate Keep/Discard, rerunnable migration and exclusion from bulk type conversion. Root/frontend type checks and the web export passed. Isolated browser verification recorded a 1.000 MT loss: item 23.750 -> 22.750, total stock 45.000 -> 44.000, other categories unchanged; separate Weight Loss history/filter verified. No remote database migration was applied.

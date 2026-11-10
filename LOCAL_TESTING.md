@@ -88,3 +88,17 @@ Open http://localhost:8082 (start `npm.cmd run preview:duplicates` if needed). T
 7. Open an existing product's edit screen from its detail page. It must still show the saved values and Save Changes, separate from the new-product form.
 
 Photo extraction is disabled in this isolated preview. This navigation change requires no additional Supabase migration or Netlify environment variables. It is committed locally and will only become public after an explicitly requested push and Netlify deployment.
+
+
+## Weight Loss in an item's Move options
+
+The isolated preview applies migration 010 automatically when started. If it was already running before this change, stop it with Ctrl+C and restart `npm.cmd run preview:duplicates`. Open http://localhost:8082 as the preview owner (`owner@preview.local` / `preview-only`). All sample changes disappear when the preview restarts.
+
+1. Open `1250 x 8 mm` / EN31 from Stock. Select **Move**, then **Weight Loss**, to the right of Under/Over Size.
+2. Enter `1.000` MT, check the date, optionally add a note, then click **Record Weight Loss**. From a fresh preview the item's 23.750 MT becomes 22.750 MT.
+3. Go back to Stock: total 45.000 MT becomes 44.000 MT. End Cutting and Under/Over Size remain zero; no Weight Loss stock category or destination item is created.
+4. Open History and select **Weight Loss**. Confirm the entry shows a minus weight, date, source item and note. With Amend/delete permission, changing the loss to 0.500 MT restores 0.500 MT; deleting it restores the remaining loss.
+5. Try zero, negative or more than the current stock: reject without changing stock. Leaving weight blank records the entire positive balance as loss. Existing Move permission is required; Sale permission alone does not grant it.
+6. Repeat the same date/item/weight loss: the Keep/Discard duplicate warning must appear. Cancel or Discard must not deduct stock again. Keep records another loss if stock is sufficient.
+
+This change is local until explicitly pushed. Production activation needs **010_weight_loss.sql**, applied after migration 009 in Supabase SQL Editor, plus the new Netlify frontend deployment. Do not run the migration against the live project just to test locally.

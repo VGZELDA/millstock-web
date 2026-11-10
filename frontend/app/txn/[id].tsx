@@ -14,7 +14,7 @@ import { useToast } from "@/src/components/toast";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
-const TYPE_LABEL = { production: "PRODUCTION", purchase: "PURCHASE", sale: "SALE", transfer: "TRANSFER", opening: "OPENING STOCK" } as const;
+const TYPE_LABEL = { production: "PRODUCTION", purchase: "PURCHASE", sale: "SALE", transfer: "TRANSFER", opening: "OPENING STOCK", weight_loss: "WEIGHT LOSS" } as const;
 
 function AmendTxn() {
   const { id } = useLocalSearchParams<{ id: string }>();

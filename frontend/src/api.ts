@@ -84,7 +84,7 @@ export type MergeStockResult = {
 export type Transaction = {
   txn_id: string;
   item_id: string;
-  type: "production" | "purchase" | "sale" | "transfer" | "opening";
+  type: "production" | "purchase" | "sale" | "transfer" | "opening" | "weight_loss";
   weight_mt: number;
   date: string;
   size_label: string;

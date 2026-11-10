@@ -20,7 +20,7 @@ import { useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type Mode = "production" | "purchase" | "sale" | "transfer";
-type Dest = "none" | "end_cutting" | "under_over" | "main";
+type Dest = "weight_loss" | "none" | "end_cutting" | "under_over" | "main";
 
 const today = () => {
   const d = new Date();
@@ -81,7 +81,10 @@ function ItemScreen() {
           { key: "none", label: "KEEP HERE" },
           ...(["end_cutting", "under_over"] as const).filter((k) => k !== it.category).map((k) => ({ key: k as Dest, label: CATEGORY_LABELS[k].toUpperCase() })),
         ]
-      : (["main", "end_cutting", "under_over"] as const).filter((k) => k !== it.category).map((k) => ({ key: k as Dest, label: CATEGORY_LABELS[k].toUpperCase() }));
+      : [
+          ...(["main", "end_cutting", "under_over"] as const).filter((k) => k !== it.category).map((k) => ({ key: k as Dest, label: CATEGORY_LABELS[k].toUpperCase() })),
+          { key: "weight_loss", label: "WEIGHT LOSS" },
+        ];
 
   const changeMode = (m: Mode) => {
     setMode(m);
@@ -95,7 +98,7 @@ function ItemScreen() {
     if (mode === "transfer" && weight && !validW) return setError("Enter a valid weight or leave blank to move the full balance.");
     if (mode === "transfer" && !weight && it.weight_mt === 0) return setError("Balance is 0 — nothing to move.");
     const isoDate = fromDMY(date);
-    if (mode !== "transfer" && !isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
+    if ((mode !== "transfer" || dest === "weight_loss") && !isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
     setSaving(true);
     try {
       if (mode === "production" || mode === "purchase") {
@@ -112,6 +115,12 @@ function ItemScreen() {
             ? `Sale ${fmtMT(w)} MT · ${fmtMT(res.transferred_mt)} MT moved to ${CATEGORY_LABELS[dest as Category]}`
             : `Sale of ${fmtMT(w)} MT recorded`,
         );
+      } else if (dest === "weight_loss") {
+        const res = await duplicateEntry.save<{ lost_mt: number; discarded?: boolean }>(`/stock/${id}/weight-loss`, {
+          weight_mt: validW ? w : null, date: isoDate, note: note || null,
+        });
+        if (!res) return;
+        toast(res.discarded ? "Duplicate weight loss discarded; nothing saved" : `${fmtMT(res.lost_mt)} MT weight loss recorded`);
       } else {
         const res = await api<{ transferred_mt: number }>(`/stock/${id}/transfer`, {
           method: "POST",
@@ -145,7 +154,7 @@ function ItemScreen() {
   };
 
   const submitLabel =
-    mode === "production" ? "ADD PRODUCTION" : mode === "purchase" ? "ADD PURCHASE" : mode === "sale" ? "RECORD SALE" : "TRANSFER STOCK";
+    mode === "production" ? "ADD PRODUCTION" : mode === "purchase" ? "ADD PURCHASE" : mode === "sale" ? "RECORD SALE" : dest === "weight_loss" ? "RECORD WEIGHT LOSS" : "TRANSFER STOCK";
 
   return (
     <View style={styles.root} testID="item-screen">
@@ -203,7 +212,7 @@ function ItemScreen() {
             placeholder="0.000"
             testID="input-weight"
           />
-          {mode !== "transfer" && (
+          {(mode !== "transfer" || dest === "weight_loss") && (
             <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="input-date" />
           )}
 
@@ -237,6 +246,7 @@ function ItemScreen() {
               )}
               <Text style={styles.transferLabel}>MOVE TO</Text>
               <Segmented testPrefix="transfer-dest" value={dest} onChange={setDest} options={destOptions} />
+              {dest === "weight_loss" && <Text style={styles.transferLabel} testID="weight-loss-note">Deducts from this item and total stock. No stock is added to another category.</Text>}
             </View>
           )}
 

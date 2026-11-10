@@ -25,6 +25,7 @@ const TYPES = [
   { key: "purchase", label: "PURCHASE" },
   { key: "sale", label: "SALE" },
   { key: "transfer", label: "TRANSFER" },
+  { key: "weight_loss", label: "WEIGHT LOSS" },
   { key: "opening", label: "OPENING" },
 ] as const;
 
