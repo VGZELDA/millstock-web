@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -15,7 +16,7 @@ import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 const BG =
   "https://images.unsplash.com/photo-1496247749665-49cf5b1022e9?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200";
 
-export default function Login() {
+function Login() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -129,3 +130,4 @@ const useStyles = makeStyles((c) => ({
   orText: { color: c.muted, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
 }));
 
+export default resetOnLeave(Login);

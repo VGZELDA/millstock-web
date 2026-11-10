@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -31,7 +32,7 @@ const parseSize = (s: string) => {
   return m && +m[1] > 0 && +m[2] > 0 ? { width: +m[1], thickness: +m[2] } : null;
 };
 
-export default function BulkEntry() {
+function BulkEntry() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -367,3 +368,5 @@ const useStyles = makeStyles((c) => ({
   error: { backgroundColor: c.error, color: c.onError, padding: spacing.md, fontWeight: "700" },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: c.onSurface },
 }));
+
+export default resetOnLeave(BulkEntry);

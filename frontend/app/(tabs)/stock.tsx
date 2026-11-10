@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -18,7 +19,7 @@ import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 const CATS: Category[] = ["main", "end_cutting", "under_over"];
 
-export default function StockTab() {
+function StockTab() {
   const can = useCan();
   return can("view_stock") ? <StockScreen /> : <EntryHome />;
 }
@@ -540,3 +541,5 @@ const useStyles = makeStyles((c) => ({
   fabLeft: { left: spacing.lg, backgroundColor: c.surface },
   fabRight: { right: spacing.lg },
 }));
+
+export default resetOnLeave(StockTab);

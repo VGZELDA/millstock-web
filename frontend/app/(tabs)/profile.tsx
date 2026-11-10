@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
@@ -12,7 +13,7 @@ import { usesNativeTabs } from "@/src/navigation";
 import { Perm, permSummary, useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
-export default function ProfileScreen() {
+function ProfileScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -152,3 +153,5 @@ const useStyles = makeStyles((c) => ({
   outline: { marginHorizontal: spacing.lg, marginTop: spacing.xl, height: 52, borderWidth: 2, borderColor: c.onSurface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm },
   outlineText: { color: c.onSurface, fontWeight: "800", letterSpacing: 1 },
 }));
+
+export default resetOnLeave(ProfileScreen);

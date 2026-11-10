@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -27,7 +28,7 @@ const TYPES = [
   { key: "opening", label: "OPENING" },
 ] as const;
 
-export default function HistoryScreen() {
+function HistoryScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -264,3 +265,5 @@ const useStyles = makeStyles((c) => ({
   outlineBtn: { borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
 }));
+
+export default resetOnLeave(HistoryScreen);

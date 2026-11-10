@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -12,7 +13,7 @@ import { useToast } from "@/src/components/toast";
 import { Perm, PERM_DEPS, PERM_GROUPS, PERM_LABEL, StaffUser, togglePerm } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
-export default function Person() {
+function Person() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -216,3 +217,5 @@ const useStyles = makeStyles((c) => ({
   rejectBtn: { flex: 1, height: 56, borderWidth: 2, borderColor: c.error, alignItems: "center", justifyContent: "center" },
   rejectText: { color: c.error, fontWeight: "900", fontSize: font.lg, letterSpacing: 1 },
 }));
+
+export default resetOnLeave(Person);

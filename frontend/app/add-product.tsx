@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -14,7 +15,7 @@ import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 
-export default function AddProduct() {
+function AddProduct() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -175,3 +176,5 @@ const useStyles = makeStyles((c) => ({
   error: { backgroundColor: c.error, color: c.onError, padding: spacing.md, fontWeight: "700" },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: c.onSurface },
 }));
+
+export default resetOnLeave(AddProduct);

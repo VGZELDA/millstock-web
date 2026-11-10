@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -27,7 +28,7 @@ const today = () => {
 };
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 
-export default function ItemScreen() {
+function ItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -330,3 +331,5 @@ const useStyles = makeStyles((c) => ({
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: c.onSurface },
 }));
+
+export default resetOnLeave(ItemScreen);

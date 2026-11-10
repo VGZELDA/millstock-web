@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -10,7 +11,7 @@ import { Segmented } from "@/src/components/form";
 import { permSummary, StaffUser } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
-export default function People() {
+function People() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -98,3 +99,5 @@ const useStyles = makeStyles((c) => ({
   empty: { alignItems: "center", padding: spacing.xxl, gap: spacing.md },
   emptyText: { color: c.muted, fontSize: font.base, textAlign: "center" },
 }));
+
+export default resetOnLeave(People);

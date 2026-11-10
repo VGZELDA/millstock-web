@@ -50,6 +50,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - Pending Change 1 adds per-entry Keep/Discard review for duplicate new entries, including repeated rows within a batch. See [LOCAL_TESTING.md](LOCAL_TESTING.md) for the isolated sample-data preview. Migration 008 is prepared for release and has not been applied remotely.
 - Pending Change 2 adds Sign Out before Import in the Stock header, reusing the existing session-clearing flow. Header actions wrap on narrow screens; no database update is needed for this button.
 - Pending Change 3 removes Select Shown from History. Users select individual entries with the existing checkboxes before Edit Selected.
+- Pending Change 4 resets each page's local filters, selections, scroll and unsaved form state when navigating away, while retaining saved data, authentication and navigation history.
 - Owner accounts are explicitly created using the setup script. Public sign-up never grants owner access.
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.

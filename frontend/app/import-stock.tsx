@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
@@ -28,7 +29,7 @@ const SAMPLE = [
   ["1250 X 6", "E350", "4.250", "Under/Over"],
 ];
 
-export default function ImportStock() {
+function ImportStock() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -351,3 +352,5 @@ const useStyles = makeStyles((c) => ({
   lumpRow: { flexDirection: "row", gap: spacing.sm },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: c.onSurface },
 }));
+
+export default resetOnLeave(ImportStock);

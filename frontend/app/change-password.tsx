@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -12,7 +13,7 @@ import { PrimaryButton } from "@/src/components/form";
 import { useToast } from "@/src/components/toast";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
-export default function ChangePassword() {
+function ChangePassword() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -81,3 +82,5 @@ const useStyles = makeStyles((c) => ({
   note: { backgroundColor: c.brandTertiary, color: c.onBrandTertiary, padding: spacing.md, fontWeight: "700" },
   error: { backgroundColor: c.error, color: c.onError, padding: spacing.md, fontWeight: "700" },
 }));
+
+export default resetOnLeave(ChangePassword);

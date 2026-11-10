@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { PasswordField, PhoneField } from "@/src/components/auth-fields";
 import { Field, PrimaryButton } from "@/src/components/form";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
-export default function RequestAccess() {
+function RequestAccess() {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -88,3 +89,5 @@ const useStyles = makeStyles((c) => ({
   done: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl, gap: spacing.lg },
   doneTitle: { fontSize: font.xl, fontWeight: "900", color: c.onSurface, textAlign: "center" },
 }));
+
+export default resetOnLeave(RequestAccess);

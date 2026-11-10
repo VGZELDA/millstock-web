@@ -1,3 +1,4 @@
+import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -15,7 +16,7 @@ import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 const TYPE_LABEL = { production: "PRODUCTION", purchase: "PURCHASE", sale: "SALE", transfer: "TRANSFER", opening: "OPENING STOCK" } as const;
 
-export default function AmendTxn() {
+function AmendTxn() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -167,3 +168,5 @@ const useStyles = makeStyles((c) => ({
   outlineBtn: { borderWidth: 2, borderColor: c.onSurface },
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
 }));
+
+export default resetOnLeave(AmendTxn);
