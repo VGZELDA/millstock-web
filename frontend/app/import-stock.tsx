@@ -257,7 +257,7 @@ function ImportStock() {
           ))}
         </View>
         <Text style={styles.hint}>
-          • Size = width then thickness, separated by any character (x, *, /, -).{"\n"}• Category is optional (blank = Main).
+          • Size = width then thickness, optionally length. Separators such as x, *, /, -, or spaces are equivalent. Decimals use a dot.{"\n"}• Category is optional (blank = Main).
           {"\n"}• End Cutting / Under-Over rows may leave Size and Grade blank (one total).
           {"\n"}• An existing size + grade in the same category gets its stock REPLACED by the imported weight.
         </Text>

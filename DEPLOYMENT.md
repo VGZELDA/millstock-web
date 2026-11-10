@@ -26,7 +26,7 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, then `007_staff_multi_entry.sql`, each in a new query.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, `007_staff_multi_entry.sql`, `008_duplicate_entry_review.sql`, then `009_consistent_size_matching.sql`, each in a new query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
@@ -40,6 +40,18 @@ To enable bulk date/type changes, run `005_bulk_entry_edit.sql` in Supabase SQL 
 To enable background photo scans on an existing installation, run `006_photo_scan_jobs.sql` after the earlier migrations. This adds temporary private scan jobs without modifying stock or history. Deploy the updated code, confirm `photo-scan-background` and the scheduled `photo-cleanup` function appear in Netlify, then refresh the app. Missing migration 006 produces a clear setup error. See section L for activation checks.
 
 To enable staff multi entry, run `007_staff_multi_entry.sql` after the earlier migrations. This removes the database's owner-only multi-row check while keeping the existing Production/Purchase/Sale permission checks, 200-row limit, atomic writes and newest-date-first History. It replaces only the API function and does not rewrite stock or history. Deploy the new frontend and refresh or sign in again as staff. A code deployment alone cannot remove the old database check. Do not rerun an earlier migration after 007, since it would restore that older API function.
+
+### Activate Changes 1–5 on an existing installation
+
+These instructions assume migrations 001–007 are already installed. Ask users to pause new entries during activation so the frontend/API and database rules switch together.
+
+1. Let Netlify publish the new GitHub main deploy containing all five changes. Check that the deploy is **Published**. There are no new environment variables, dependencies to configure, or function names for this release; retain the existing build and Supabase settings.
+2. In the same Supabase project configured for the live app, open **SQL Editor → New query**. Paste the complete contents of **008_duplicate_entry_review.sql** and run it.
+3. In another new query, paste the complete contents of **009_consistent_size_matching.sql** and run it. Do not rerun 001–007: older migrations replace the API function with older behavior.
+4. Refresh the live website (hard refresh if needed) and have users refresh their open app tabs. Verify the header Sign Out button, History's individual selection toolbar and page reset behavior.
+5. With an authorized account and a controlled test entry, verify duplicate Keep/Discard behavior, then search the same size using `x`, `-`, `/` and spaces. Check that decimal values, number order and length remain distinct. See LOCAL_TESTING.md for a disposable local rehearsal.
+
+Migration 008 adds duplicate detection before ordinary entry writes; HTTP 409 carries the review data and no writes occur until choices are confirmed. Migration 009 unifies separator handling in Stock/History search, ordinary entries, opening imports and duplicate checks. Both preserve existing stock/history; neither automatically merges records or changes their quantities. A code deployment alone does not activate those database changes. Changes 2–4 require only the frontend deployment. Forms now discard unsaved data when navigating away, as requested.
 
 ### Authentication settings
 

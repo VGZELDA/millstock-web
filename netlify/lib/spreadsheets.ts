@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { assert, category, gradeKey, sizeLabel } from "./validation.js";
+import { canonicalSize } from "../../frontend/src/utils/size.js";
 
 export type Stock = { item_id: string; width: number; thickness: number; length?: number | null; grade: string; category: string; weight_mt: number };
 
@@ -55,7 +56,8 @@ export async function parseImport(file: File) {
   return rows.map(r => {
     const raw = r[columns.weight];
     const weight = raw == null || String(raw).trim() === "" ? NaN : Number(String(raw).replace(/,/g, "").trim());
-    return { size: String(r[columns.size] ?? ""), grade: String(r[columns.grade] ?? ""),
+    const rawSize=String(r[columns.size]??'');
+    return { size: canonicalSize(rawSize)??rawSize, grade: String(r[columns.grade] ?? ""),
       weight_mt: Number.isFinite(weight) ? weight : null, category: category(r[columns.category]) ?? "invalid" };
   });
 }

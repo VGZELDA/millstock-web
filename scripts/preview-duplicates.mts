@@ -30,6 +30,8 @@ const item=await rpc(owner,'POST','/stock',{width:1250,thickness:8,grade:'EN31',
 await rpc(owner,'POST',`/stock/${item.item_id}/production`,{weight_mt:1.25,date,note:'Synthetic existing entry'});
 await rpc(owner,'POST',`/stock/${item.item_id}/production`,{weight_mt:2.5,date,note:'Second synthetic existing entry'});
 await rpc(owner,'POST','/stock',{width:1500,thickness:10,grade:'EN8',initial_weight_mt:15});
+const longItem=await rpc(owner,'POST','/stock',{width:1250,thickness:8,length:6000,grade:'EN31',initial_weight_mt:5});
+await rpc(owner,'POST',`/stock/${longItem.item_id}/production`,{weight_mt:1.25,date,note:'Synthetic length-specific entry'});
 
 function issueSession(id:string) {
   const now=Math.floor(Date.now()/1000);
@@ -79,7 +81,7 @@ const server=createServer(async(req,res)=>{
   }
 });
 await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(apiPort,'127.0.0.1',resolve);});
-console.log(`\nISOLATED LOCAL PREVIEW - no live business data or credentials used.\nOpen http://localhost:${webPort}\nOwner email: owner@preview.local  Password: preview-only\nStaff phone: 9876543210  Password: preview-only\nSeed: ${date}, Production, 1250x8, EN31, 1.250 MT (also 2.500 MT).\nAll changes disappear on Ctrl+C/restart.\n`);
+console.log(`\nISOLATED LOCAL PREVIEW - no live business data or credentials used.\nOpen http://localhost:${webPort}\nOwner email: owner@preview.local  Password: preview-only\nStaff phone: 9876543210  Password: preview-only\nSeed: ${date}, Production, 1250x8, EN31, 1.250 MT (also 2.500 MT).\nLength example: 1250x8x6000, EN31, 1.250 MT Production.\nAll changes disappear on Ctrl+C/restart.\n`);
 let child:ReturnType<typeof spawn>|undefined;
 if(!process.argv.includes('--api-only')) {
   child=spawn(process.execPath,[fileURLToPath(new URL('../frontend/node_modules/expo/bin/cli',import.meta.url)),'start','--web','--offline','--port',String(webPort)],{

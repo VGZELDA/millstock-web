@@ -47,10 +47,11 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 
 - Staff still use a 10-digit Indian phone number as a username, with a password and owner approval. No SMS, OTP or phone-verification subscription is needed.
 - Staff can submit one or multiple rows for their granted Production/Purchase/Sale permissions. Apply migration 007 and deploy the frontend to remove the former owner-only restriction. Photo reading still additionally requires Opening stock import permission.
-- Pending Change 1 adds per-entry Keep/Discard review for duplicate new entries, including repeated rows within a batch. See [LOCAL_TESTING.md](LOCAL_TESTING.md) for the isolated sample-data preview. Migration 008 is prepared for release and has not been applied remotely.
-- Pending Change 2 adds Sign Out before Import in the Stock header, reusing the existing session-clearing flow. Header actions wrap on narrow screens; no database update is needed for this button.
-- Pending Change 3 removes Select Shown from History. Users select individual entries with the existing checkboxes before Edit Selected.
-- Pending Change 4 resets each page's local filters, selections, scroll and unsaved form state when navigating away, while retaining saved data, authentication and navigation history.
+- New Production/Purchase/Sale entries offer per-entry Keep/Discard review for duplicates, including repeated rows within a batch. Requires migration 008 and the updated frontend/API. See [LOCAL_TESTING.md](LOCAL_TESTING.md) for the isolated sample-data preview.
+- Sign Out appears before Import in the Stock header, reusing the existing session-clearing flow. Header actions wrap on narrow screens.
+- History uses individual checkboxes before Edit Selected; Select Shown has been removed.
+- Pages reset local filters, selections, scroll and unsaved form state when navigating away, while retaining saved data, authentication and navigation history.
+- Size separators are interchangeable across searches, suggestions, entries, imports, photo rows and duplicate checks: `1250x8`, `1250-8`, `1250/8` and `1250 8` match. Number order, decimals and optional length are preserved. Requires migration 009; existing records are not rewritten or merged.
 - Owner accounts are explicitly created using the setup script. Public sign-up never grants owner access.
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.

@@ -1,0 +1,83 @@
+import { test,before,after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile,readdir } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { canonicalSize,parseSize,sizeSearchKey,dimensionKey,sameSize } from '../../frontend/src/utils/size.js';
+import { parseImport } from '../../netlify/lib/spreadsheets.js';
+
+const db=new PGlite();
+const owner='00000000-0000-4000-8000-000000000001',session='00000000-0000-4000-8000-000000000002';
+async function api(method:string,path:string,body:unknown={},query:unknown={}) {
+  return (await db.query<{result:any}>('select millstock_api($1::uuid,$2::uuid,$3,$4,$5::jsonb,$6::jsonb) result',[owner,session,method,path,JSON.stringify(body),JSON.stringify(query)])).rows[0].result;
+}
+before(async()=>{
+  await db.exec('create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);');
+  const folder=new URL('../../supabase/migrations/',import.meta.url);
+  for(const file of (await readdir(folder)).filter(n=>/^\d+.*\.sql$/.test(n)).sort()) await db.exec(await readFile(new URL(file,folder),'utf8'));
+  await db.exec(`insert into auth.users values('${owner}');insert into profiles(user_id,email,name,role,status,auth) values('${owner}','owner@example.com','Owner','admin','approved','email');insert into app_sessions(session_id,user_id) values('${session}','${owner}');`);
+});
+after(async()=>{await db.close();});
+
+test('size parser accepts separator variants and spaces, preserving order, decimals and optional length',()=>{
+  for(const sep of ['x','X','-','/','*','×','—','#',':',' ',' -- / ']) {
+    const text=`001250.500${sep}008.50${sep}06000.0 mm`;
+    assert.deepEqual(parseSize(text),{width:1250.5,thickness:8.5,length:6000});
+    assert.equal(canonicalSize(text),'1250.5x8.5x6000');
+  }
+  assert.equal(canonicalSize('1-2'),'1x2');assert.equal(canonicalSize('2-1'),'2x1');
+  for(const bad of ['12508','1x','1x2x3x4','-1x2','0x2','2x0','1.2','EN31','1250x8oops']) assert.equal(parseSize(bad),null,bad);
+  assert.equal(dimensionKey({width:1250,thickness:8,length:6000}),'1250x8x6000');
+  assert.equal(sameSize({width:1250,thickness:8,length:6000},{width:1250,thickness:8,length:null}),false);
+});
+
+test('SQL and browser search keys agree for alternate separators, partial input, decimals and text queries',async()=>{
+  for(const text of ['1250-8','1250 8','001250.50 / 08.500 / 6000 mm','1250-','1250.','EN-31','Mixed sizes','  ','1250x8x6000']) {
+    const actual=(await db.query<any>('select ms_size_key($1) result',[text])).rows[0].result;
+    assert.equal(actual,sizeSearchKey(text),text);
+  }
+});
+
+test('Stock and History searches find the same entries for all size separator variants',async()=>{
+  const it=await api('POST','/stock',{width:1250.5,thickness:8.5,grade:'SEARCH',initial_weight_mt:5});
+  await api('POST','/entries/bulk',{type:'production',date:'2026-11-10',rows:[{size:'1250.5 / 8.5',grade:'SEARCH',weight_mt:1.25}]});
+  await db.query("update transactions set size_label='1250.500-8.50 mm' where item_id=$1",[it.item_id]);
+  for(const q of ['1250.5x8.5','1250.5-8.5','1250.5 / 8.5','1250.5 8.5','001250.500*08.50']) {
+    assert.deepEqual((await api('GET','/stock',{}, {q})).map((i:any)=>i.item_id),[it.item_id]);
+    const history=await api('GET','/transactions',{}, {q});assert.equal(history.length,2,q);
+    assert.ok(history.every((t:any)=>t.item_id===it.item_id));
+  }
+  assert.equal((await api('GET','/stock',{}, {q:'SEARCH'})).length,1);
+  assert.equal((await api('GET','/stock',{}, {q:'8.5x1250.5'})).length,0);
+});
+
+test('entry creation and duplicate review retain length and number order',async()=>{
+  const body={type:'purchase',date:'2026-11-10',rows:[{size:'1200*6*6000',grade:'LENGTH',weight_mt:2}]};
+  assert.equal((await api('POST','/entries/bulk',body)).created_products,1);
+  const warning=await api('POST','/entries/bulk',{...body,rows:[{...body.rows[0],size:'1200-6-6000'}]});
+  assert.equal(warning.duplicate_review_required,true);assert.equal(warning.review.duplicates[0].existing_count,1);
+  assert.match(warning.review.duplicates[0].size_label,/6000/);
+  const result=await api('POST','/entries/bulk',{...body,rows:['1200x6','1200 6 5000','6/1200/6000'].map(size=>({size,grade:'LENGTH',weight_mt:1}))});
+  assert.equal(result.count,3);assert.equal(result.created_products,3);
+  const stock=await api('GET','/stock',{}, {grade:'LENGTH'});
+  assert.deepEqual(stock.map((i:any)=>[i.width,i.thickness,i.length]).sort(),[[1200,6,null],[1200,6,5000],[1200,6,6000],[6,1200,6000]].sort());
+  assert.equal((await api('GET','/stock',{}, {q:'1200-6-6000',grade:'LENGTH'})).length,1);
+});
+
+test('file/opening import normalizes separators and updates the correct length without dropping mixed-size support',async()=>{
+  const rows=await parseImport(new File(['Size,Grade,Weight,Category\n1400 / 8 / 6000,IMPORTSIZE,7,Main'],'sizes.csv'));
+  assert.equal(rows[0].size,'1400x8x6000');
+  assert.equal((await api('POST','/stock/import-rows',{rows})).created,1);
+  const result=await api('POST','/stock/import-rows',{rows:[{...rows[0],size:'1400-8-6000',weight_mt:9},{...rows[0],size:'1400 8',weight_mt:3},{size:'',grade:'',category:'under_over',weight_mt:4}]});
+  assert.equal(result.updated,1);assert.equal(result.created,2);assert.deepEqual(result.skipped,[]);
+  const stock=await api('GET','/stock',{}, {grade:'IMPORTSIZE'});
+  assert.equal(stock.find((i:any)=>i.length===6000).weight_mt,9);
+  assert.equal(stock.find((i:any)=>i.length===null).weight_mt,3);
+});
+
+test('migration reruns retain stock/history and normalization helpers are not exposed to browser roles',async()=>{
+  const before=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
+  await db.exec(await readFile(new URL('../../supabase/migrations/009_consistent_size_matching.sql',import.meta.url),'utf8'));
+  const after=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
+  assert.deepEqual(after.rows,before.rows);
+  for(const role of ['anon','authenticated']) assert.deepEqual((await db.query<any>("select has_function_privilege($1,'ms_size_parts(text)','execute') a,has_function_privilege($1,'ms_size_key(text)','execute') b",[role])).rows[0],{a:false,b:false});
+});

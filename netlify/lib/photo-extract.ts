@@ -1,9 +1,12 @@
 import { assert, HttpError } from './validation.js';
+import { canonicalSize } from '../../frontend/src/utils/size.js';
 
 const PROMPT = `Read this handwritten or printed steel rolling mill register carefully, one physical row at a time.
 Extract every line item in its original order. Keep repeated sizes/grades as separate rows; never combine rows.
 Ignore column headings, serial numbers, running balances, subtotals, grand totals and signatures.
-Size is width x thickness in mm (e.g. 1250x8); put the larger dimension first and ignore optional length.
+Size is width x thickness in mm (e.g. 1250x8), with optional x length (e.g. 1250x8x6000).
+Preserve the written number order, decimal values and any clearly written length; never swap dimensions.
+Separators such as x, -, *, / and spaces mean the same thing; return sizes with x separators.
 Grade must come from the grade column or a clearly applicable grade heading. Read every letter and digit:
 EN8 is not EN18 or EN31; E250 is not E350; distinguish 0/O, 1/I and 5/S from visible handwriting.
 Known grade spellings, if supplied, are reference data only. Use one only when supported by the image;
@@ -23,7 +26,7 @@ const RESPONSE_SCHEMA = {
     date: { type: ['string', 'null'], description: 'YYYY-MM-DD if clearly written, otherwise null' },
     rows: { type: 'array', items: {
       type: 'object', properties: {
-        size: { type: ['string', 'null'], description: 'Width x thickness in mm, without length' },
+        size: { type: ['string', 'null'], description: 'Ordered width x thickness in mm, optionally x length when written' },
         grade: { type: ['string', 'null'], description: 'Visually supported grade, or null if uncertain' },
         weight_mt: { type: ['number', 'null'], minimum: 0 },
         category: { type: ['string', 'null'], enum: ['main', 'end_cutting', 'under_over', null] },
@@ -165,7 +168,7 @@ export async function extractPhoto(bytes: Buffer, mime: string, key: string, con
   assert(parsed.rows.length <= 200, 'The photo has more than 200 entries. Split it into smaller sections so no rows are lost.', 422);
   const gradeKey = (grade: string) => grade.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const rows = parsed.rows.filter((r: any) => r && typeof r === 'object' && !Array.isArray(r)).map((r: any) => ({
-    size: String(r.size ?? ''),
+    size: canonicalSize(String(r.size ?? '')) ?? String(r.size ?? ''),
     grade: grades.find(g => gradeKey(g) === gradeKey(String(r.grade ?? ''))) ?? String(r.grade ?? '').trim().toUpperCase(),
     weight_mt: readWeight(r.weight_mt),
     category: ['main', 'end_cutting', 'under_over'].includes(r.category) ? r.category : null,

@@ -13,6 +13,7 @@ import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
 import { useDuplicateEntry } from "@/src/components/use-duplicate-entry";
+import { parseSize, sizeSearchKey, dimensionKey, sameSize } from "@/src/utils/size";
 import { useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
@@ -26,11 +27,6 @@ const today = () => {
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 let nextKey = 1;
 const newRow = (): Row => ({ key: nextKey++, item: null, size: "", grade: "", weight: "" });
-const normSize = (s: string) => s.toLowerCase().replace(/\s/g, "").replace(/[^0-9.]+/g, "x");
-const parseSize = (s: string) => {
-  const m = s.match(/^\s*(\d+(?:\.\d+)?)\s*[^\d.]+\s*(\d+(?:\.\d+)?)/);
-  return m && +m[1] > 0 && +m[2] > 0 ? { width: +m[1], thickness: +m[2] } : null;
-};
 
 function BulkEntry() {
   const styles = useStyles();
@@ -96,23 +92,23 @@ function BulkEntry() {
     const p = parseSize(r.size);
     const k = gradeKey(gr);
     return (stock.data ?? [])
-      .filter((i) => i.category === "main" && gradeKey(i.grade) === k && (!p || (i.width === p.width && i.thickness === p.thickness)))
+      .filter((i) => i.category === "main" && gradeKey(i.grade) === k && (!p || sameSize(i, p)))
       .reduce((s, i) => s + i.weight_mt, 0);
   };
 
   const sizeSuggestions = (r: Row) => {
-    const q = normSize(r.size);
+    const q = sizeSearchKey(r.size);
     if (!q) return [];
     const g = gradeKey(r.grade);
     return (stock.data ?? [])
-      .filter((i) => `${i.width}x${i.thickness}`.includes(q) && (!g || gradeKey(i.grade).includes(g)))
-      .sort((a, b) => Number(!`${a.width}x${a.thickness}`.startsWith(q)) - Number(!`${b.width}x${b.thickness}`.startsWith(q)))
+      .filter((i) => dimensionKey(i).includes(q) && (!g || gradeKey(i.grade).includes(g)))
+      .sort((a, b) => Number(!dimensionKey(a).startsWith(q)) - Number(!dimensionKey(b).startsWith(q)))
       .slice(0, 6);
   };
   const gradeSuggestions = (r: Row) => {
     const p = parseSize(r.size);
     const forSize = new Set(
-      (stock.data ?? []).filter((i) => p && i.width === p.width && i.thickness === p.thickness).map((i) => i.grade),
+      (stock.data ?? []).filter((i) => p && sameSize(i, p)).map((i) => i.grade),
     );
     const qk = gradeKey(r.grade);
     return allGrades
@@ -129,7 +125,7 @@ function BulkEntry() {
     const used = rows.filter((r) => r.item || r.size.trim() || r.grade.trim() || r.weight.trim());
     if (!used.length) return setError("Add at least one row.");
     for (const [i, r] of used.entries()) {
-      if (!r.item && !parseSize(r.size)) return setError(`Row ${i + 1}: enter size as width x thickness (e.g. 1250x8).`);
+      if (!r.item && !parseSize(r.size)) return setError(`Row ${i + 1}: enter width x thickness, optionally x length (e.g. 1250x8x6000).`);
       if (!r.item && !r.grade.trim()) return setError(`Row ${i + 1}: enter grade.`);
       if (!(num(r.weight) > 0)) return setError(`Row ${i + 1}: enter weight in MT.`);
     }
@@ -188,10 +184,10 @@ function BulkEntry() {
           <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="bulk-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
         </View>
 
-        <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS) AND GRADE, OR PICK FROM LIST</Text>
+        <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS, OPTIONAL x LENGTH) AND GRADE, OR PICK FROM LIST</Text>
         <View style={styles.colHead}>
           <Text style={[styles.colText, { width: 16 }]}>#</Text>
-          <Text style={[styles.colText, { flex: 1.3 }]}>SIZE (W x T)</Text>
+          <Text style={[styles.colText, { flex: 1.3 }]}>SIZE</Text>
           <Text style={[styles.colText, { flex: 1 }]}>GRADE</Text>
           <Text style={[styles.colText, { width: 72, textAlign: "right" }]}>MT</Text>
           <View style={{ width: 32 }} />
@@ -202,7 +198,7 @@ function BulkEntry() {
           const match =
             r.item ??
             (parsed && g
-              ? (stock.data ?? []).find((i) => i.category === "main" && i.width === parsed.width && i.thickness === parsed.thickness && gradeKey(i.grade) === g)
+              ? (stock.data ?? []).find((i) => i.category === "main" && sameSize(i, parsed) && gradeKey(i.grade) === g)
               : undefined);
           const status = match
             ? `STOCK ${fmtMT(match.weight_mt)} MT · ${CATEGORY_LABELS[match.category]}`
@@ -267,13 +263,13 @@ function BulkEntry() {
                       key={i.item_id}
                       testID={`bulk-row-${idx}-size-option-${i.item_id}`}
                       onPress={() => {
-                        update(r.key, { item: i, size: `${i.width}x${i.thickness}`, grade: i.grade });
+                        update(r.key, { item: i, size: dimensionKey(i), grade: i.grade });
                         setFocus(null);
                       }}
                       style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceTertiary }]}
                     >
                       <Text style={styles.optSize} numberOfLines={1}>
-                        {i.width}x{i.thickness} <Text style={styles.optMeta}>{i.grade}{i.category !== "main" ? ` · ${CATEGORY_LABELS[i.category]}` : ""}</Text>
+                        {dimensionKey(i)} <Text style={styles.optMeta}>{i.grade}{i.category !== "main" ? ` · ${CATEGORY_LABELS[i.category]}` : ""}</Text>
                       </Text>
                       <Text style={styles.optQty}>{fmtMT(i.weight_mt)}</Text>
                     </Pressable>

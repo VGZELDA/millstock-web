@@ -106,6 +106,20 @@ test('reasoning controls do not send Gemini 3 parameters to other model families
   },async()=>{await extractPhoto(photo,'image/jpeg',key,'gemini-2.5-flash');});
 });
 
+test('photo sizes normalize separators without reversing dimensions or losing written length',async()=>{
+  await withFetch(async(_input,init)=>{
+    const request=JSON.parse(String(init?.body));
+    assert.ok(request.contents[0].parts[0].text.includes('never swap dimensions'));
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({type:null,date:null,rows:[
+      {size:'001250.50 - 08.50 / 6000',grade:'EN31',weight_mt:1},
+      {size:'8 / 1250',grade:'EN31',weight_mt:2},
+    ]})}]}}]});
+  },async()=>{
+    const result=await extractPhoto(photo,'image/jpeg',key);
+    assert.equal(result.rows[0].size,'1250.5x8.5x6000');assert.equal(result.rows[1].size,'8x1250');
+  });
+});
+
 test('latency diagnostics report safe timings and token counts without image, prompt, key or model text',async()=>{
   const messages:unknown[][]=[];const info=console.info;console.info=(...args)=>messages.push(args);
   try {

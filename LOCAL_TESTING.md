@@ -1,6 +1,6 @@
-# Pending local changes
+# Local verification: Changes 1–5
 
-These changes are being reviewed locally. Do not push or apply draft SQL to the live database until the user explicitly requests release.
+These changes were reviewed locally. The user requested release on 10 November 2026. The isolated preview below remains available for verification; production activation requires the updated Netlify deploy plus Supabase migrations 008 and 009. Remote migrations are applied separately, as described in DEPLOYMENT.md.
 
 ## Start the isolated preview
 
@@ -16,7 +16,7 @@ Choose **OWNER** and sign in with **owner@preview.local** / **preview-only**. Fo
 
 The script runs the real SQL migrations against temporary, in-memory PostgreSQL and overrides the frontend API/Auth URLs with loopback addresses. It does not load real server credentials, contact Supabase/Google, or edit `.env` files. No Supabase migration or API key is required for this preview. Photo processing is disabled here, but photo-extracted rows use the same entry-save path as typed rows in the real app. The login screen may still load its public background image.
 
-Fresh sample data includes today's Production entries for **1250x8, EN31, 1.250 MT** and **2.500 MT**, plus **1500x10, EN8** stock. Restarting the command resets all sample changes. Ctrl+C stops an instance started from your terminal. The normal `npm run dev` uses your existing Supabase configuration; use this isolated command for the pending changes while the connected project is unverified.
+Fresh sample data includes today's Production entries for **1250x8, EN31, 1.250 MT** and **2.500 MT**, plus **1500x10, EN8** stock. There is also a distinct **1250x8x6000, EN31** item with **1.250 MT** Production for length-specific checks. Restarting the command resets all sample changes. Ctrl+C stops an instance started from your terminal. The normal `npm run dev` uses your existing Supabase configuration; use this isolated command while the connected project is unverified.
 
 ## Change 1: duplicate entry warning
 
@@ -40,7 +40,7 @@ For the eventual release, **008_duplicate_entry_review.sql** and the updated fro
 2. On Stock, confirm **SIGN OUT** appears before **IMPORT** and **EXCEL**. The header wraps on narrow screens so actions remain reachable. Import/Excel retain their existing permission checks.
 3. Press **SIGN OUT**. You should return to Login. Refreshing the page must keep you signed out; you can sign in again using the same preview account.
 
-The button uses the existing Profile sign-out flow, including session revocation and clearing local authentication. Profile's Sign Out remains available. This change requires no database migration or new environment variable. Both changes are committed locally; nothing has been pushed.
+The button uses the existing Profile sign-out flow, including session revocation and clearing local authentication. Profile's Sign Out remains available. This change requires no database migration or new environment variable.
 
 ## Change 3: remove Select Shown from History
 
@@ -48,7 +48,7 @@ The button uses the existing Profile sign-out flow, including session revocation
 2. Choose **SELECT ENTRIES**. Confirm the toolbar shows the selection count and **EDIT SELECTED**, with no Select Shown button.
 3. Tick individual Production/Purchase/Sale entries. Confirm the count updates and **EDIT SELECTED** opens the existing bulk date/type editor. Cancel the editor to leave the sample data unchanged.
 
-The individual checkboxes and Cancel Selection remain available. This change requires no database migration or environment changes and stays local until release is requested.
+The individual checkboxes and Cancel Selection remain available. This change requires no database migration or environment changes.
 
 ## Change 4: reset page state when navigating away
 
@@ -62,4 +62,14 @@ Page content now unmounts when its route loses navigation focus and mounts fresh
 4. On an item page type an unsaved weight, note and different date. Open one of its history entries with Edit, then close the amendment screen. Confirm the item-entry fields are empty, its date defaults to today and stock is unchanged. Do not press Save during this check.
 5. Scroll a page down, leave and return. Confirm it starts at the top. Pages should still open the intended route when using Back, and you should remain signed in.
 
-This change requires no database migration or environment settings. It is committed locally and is not released until a push is explicitly requested.
+This change requires no database migration or environment settings.
+
+## Change 5: interchangeable size separators
+
+1. On Stock search `1250x8`, `1250-8`, `1250/8`, then `1250 8`. Each should find the same short and long example items. Searching with two dimensions can include all matching lengths; their saved identities remain distinct.
+2. Search `1250-8-6000`. It should find only **1250 x 8 x 6000 mm**. Replacing separators with spaces or `/` must give the same result. `8x1250` must not match a reversed `1250x8` item.
+3. Open Multi Entry and type `1250 8` with grade EN31. Suggestions must show the short and long sizes, with length visible. The exact typed two-number size's balance must refer to the short item.
+4. Change the size to `1250-8-6000`, weight to `1.250`, grade EN31, with today's Production date. Saving must warn about the existing **long** size. Back to Form cancels without saving. A two-number entry must not be silently assigned to the long item.
+5. On History → Filter, try the same separator variants in Size. They must find the same entries. Decimal values such as `1250.5-8.5` retain their decimal points and their written order.
+
+CSV/XLSX and photo-result normalization have automated coverage. Ordinary entries/imports now preserve a third dimension instead of discarding it; blank mixed-size opening totals remain supported. Photo processing is disabled in this isolated preview. Production needs migration **009_consistent_size_matching.sql** after 008; neither migration has been applied to the remote project by this local work.
