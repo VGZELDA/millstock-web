@@ -178,7 +178,8 @@ export default async function handler(request:Request,context?:PhotoDeploy) {
       }
       return json({job_id:job.job_id,status:'queued'},202);
     }
-    return json(await rpc(request.method,path,request.method==='GET'?{}:await body(request)));
+    const result=await rpc(request.method,path,request.method==='GET'?{}:await body(request));
+    return json(result,result?.duplicate_review_required===true?409:200);
   } catch(error) {
     if(error instanceof HttpError) return json({detail:error.message},error.status);
     console.error('API request failed',error instanceof Error?error.message:'Unknown error');

@@ -1,0 +1,35 @@
+# Pending local changes
+
+These changes are being reviewed locally. Do not push or apply draft SQL to the live database until the user explicitly requests release.
+
+## Start the isolated preview
+
+From `D:\stock-list-main\stock-list-main`, run:
+
+```powershell
+npm.cmd run preview:duplicates
+```
+
+Open **http://localhost:8082**. If the preview is already running, open that address without starting a second instance.
+
+Choose **OWNER** and sign in with **owner@preview.local** / **preview-only**. For a staff test, choose STAFF and use **9876543210** / **preview-only**. These are disposable preview accounts.
+
+The script runs the real SQL migrations against temporary, in-memory PostgreSQL and overrides the frontend API/Auth URLs with loopback addresses. It does not load real server credentials, contact Supabase/Google, or edit `.env` files. No Supabase migration or API key is required for this preview. Photo processing is disabled here, but photo-extracted rows use the same entry-save path as typed rows in the real app. The login screen may still load its public background image.
+
+Fresh sample data includes today's Production entries for **1250x8, EN31, 1.250 MT** and **2.500 MT**, plus **1500x10, EN8** stock. Restarting the command resets all sample changes. Ctrl+C stops an instance started from your terminal. The normal `npm run dev` uses your existing Supabase configuration; use this isolated command for the pending changes while the connected project is unverified.
+
+## Change 1: duplicate entry warning
+
+Matching uses **date + Production/Purchase/Sale type + recorded dimensions/grade/category + weight rounded to the app's three MT decimals**. Note and operator do not affect matching. Grade case, punctuation and spaces are normalized. Both saved entries and later identical rows in the new batch are checked. Opening imports, stock transfers and edits to historical entries are outside this change.
+
+1. Open **1250x8 / EN31** from Stock. Add Production of **1.250 MT**, leaving today's date. Choose **ADD PRODUCTION**. A duplicate warning must appear before anything is saved.
+2. Choose **DISCARD**, then **CONFIRM CHOICES & SAVE**. The quantity must remain unchanged, with a message that nothing was saved.
+3. Repeat and choose **KEEP**. The quantity must increase by exactly **1.250 MT**, with one additional history entry.
+4. On **MULTI ENTRY**, enter two rows of **1250x8 / EN31 / 1.250**, plus one **1500x10 / EN8 / 4.000** row. Save. The warning must show both existing duplicates and that the second row repeats an earlier row in this submission.
+5. Choose KEEP for one duplicate and DISCARD for the other. Confirm. Only the kept duplicate and the unique row should save: **5.250 MT** total added, with two new history entries.
+6. Try **BACK TO FORM** from a warning. All typed data must remain and nothing should save.
+7. Changing only the note must still warn. Changing date, type, weight or item to a combination not already saved should save normally.
+
+Each warning needs an explicit Keep/Discard choice. Another user's newly matching saved entry, or changed submission data, invalidates the confirmation and requires a fresh review. All accepted rows save atomically. Discarding a single Sale also prevents its optional remainder transfer. Warnings never create products or modify stock/history. Matching uses recorded labels even if an old product was deleted/recreated or its history was remapped by a merge.
+
+For the eventual release, **008_duplicate_entry_review.sql** and the updated frontend/API must be deployed together. The draft migration is prepared but has not been applied to the remote database.

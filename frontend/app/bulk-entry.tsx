@@ -11,6 +11,7 @@ import { Field, PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
+import { useDuplicateEntry } from "@/src/components/use-duplicate-entry";
 import { useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
@@ -37,6 +38,7 @@ export default function BulkEntry() {
   const router = useRouter();
   const qc = useQueryClient();
   const toast = useToast();
+  const duplicateEntry = useDuplicateEntry();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/stock"));
   const can = useCan();
   // Inputters always see balances while typing; staff without View stock read them from /catalog.
@@ -132,20 +134,19 @@ export default function BulkEntry() {
     }
     setSaving(true);
     try {
-      const res = await api<{ count: number; total_mt: number; created_products: number }>("/entries/bulk", {
-        method: "POST",
-        body: {
+      const res = await duplicateEntry.save<{ count: number; total_mt: number; created_products: number; discarded: number }>("/entries/bulk", {
           type,
           date: isoDate,
           note: note || null,
           rows: used.map((r) =>
             r.item ? { item_id: r.item.item_id, weight_mt: num(r.weight) } : { size: r.size, grade: r.grade, weight_mt: num(r.weight) },
           ),
-        },
       });
+      if (!res) return;
       qc.invalidateQueries();
       toast(
-        `${res.count} ${type} entries saved · ${fmtMT(res.total_mt)} MT` +
+        (res.count === 0 ? "All duplicate entries discarded; nothing saved" : `${res.count} ${type} entries saved · ${fmtMT(res.total_mt)} MT`) +
+          (res.discarded && res.count > 0 ? ` · ${res.discarded} duplicates discarded` : "") +
           (res.created_products ? ` · ${res.created_products} new product${res.created_products > 1 ? "s" : ""}` : ""),
       );
       goBack();
@@ -327,6 +328,7 @@ export default function BulkEntry() {
           <PrimaryButton testID="bulk-save-button" label={`SAVE ALL ${label}`} onPress={save} loading={saving} disabled={types.length === 0} />
         </View>
       </KeyboardStickyView>
+      {duplicateEntry.sheet}
     </View>
   );
 }

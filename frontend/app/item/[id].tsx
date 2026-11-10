@@ -12,6 +12,7 @@ import { Field, PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { ConfirmSheet, EditDeleteButtons } from "@/src/components/confirm-sheet";
 import { useToast } from "@/src/components/toast";
+import { useDuplicateEntry } from "@/src/components/use-duplicate-entry";
 import { useDeleteTxn } from "@/src/components/use-delete-txn";
 import { TxnRow } from "@/src/components/txn-row";
 import { useCan } from "@/src/perms";
@@ -35,6 +36,7 @@ export default function ItemScreen() {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/stock"));
   const qc = useQueryClient();
   const toast = useToast();
+  const duplicateEntry = useDuplicateEntry();
 
   const item = useQuery({ queryKey: ["item", id], queryFn: () => api<StockItem>(`/stock/${id}`) });
   const txns = useQuery({ queryKey: ["transactions", "item", id], queryFn: () => api<Transaction[]>(`/transactions?item_id=${id}`) });
@@ -96,15 +98,16 @@ export default function ItemScreen() {
     setSaving(true);
     try {
       if (mode === "production" || mode === "purchase") {
-        await api(`/stock/${id}/${mode}`, { method: "POST", body: { weight_mt: w, date: isoDate, note: note || null } });
-        toast(`+${fmtMT(w)} MT ${mode} added`);
+        const res = await duplicateEntry.save<StockItem | { discarded: true }>(`/stock/${id}/${mode}`, { weight_mt: w, date: isoDate, note: note || null });
+        if (!res) return;
+        toast("discarded" in res ? "Duplicate entry discarded; nothing saved" : `+${fmtMT(w)} MT ${mode} added`);
       } else if (mode === "sale") {
-        const res = await api<{ transferred_mt: number }>(`/stock/${id}/sale`, {
-          method: "POST",
-          body: { weight_mt: w, date: isoDate, note: note || null, transfer_to: dest === "none" || remaining === 0 ? null : dest },
+        const res = await duplicateEntry.save<{ transferred_mt: number; discarded?: boolean }>(`/stock/${id}/sale`, {
+          weight_mt: w, date: isoDate, note: note || null, transfer_to: dest === "none" || remaining === 0 ? null : dest,
         });
+        if (!res) return;
         toast(
-          res.transferred_mt !== 0
+          res.discarded ? "Duplicate entry discarded; nothing saved" : res.transferred_mt !== 0
             ? `Sale ${fmtMT(w)} MT · ${fmtMT(res.transferred_mt)} MT moved to ${CATEGORY_LABELS[dest as Category]}`
             : `Sale of ${fmtMT(w)} MT recorded`,
         );
@@ -278,6 +281,7 @@ export default function ItemScreen() {
         testPrefix="item-delete"
       />
       {delTxn.sheet}
+      {duplicateEntry.sheet}
     </View>
   );
 }

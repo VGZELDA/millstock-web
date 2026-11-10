@@ -15,7 +15,7 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, public data?: any) {
     super(message);
     this.status = status;
   }
@@ -33,13 +33,15 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
+    let payload: any;
     try {
       const data = await res.json();
+      payload = data;
       if (typeof data.detail === "string") msg = data.detail;
       else if (Array.isArray(data.detail)) msg = data.detail.map((d: any) => d.msg).join(", ");
     } catch {}
     if (res.status === 401 && path !== "/auth/session" && path !== "/auth/login") onUnauthorized?.();
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, payload);
   }
   return res.json();
 }

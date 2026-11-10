@@ -4,5 +4,5 @@
     "strict": true, "noEmit": true, "esModuleInterop": true, "skipLibCheck": true,
     "lib": ["ES2022", "DOM"], "types": ["node"]
   },
-  "include": ["netlify/**/*.ts", "tests/web/**/*.ts"]
+  "include": ["netlify/**/*.ts", "tests/web/**/*.ts", "scripts/preview-duplicates.mts"]
 }
