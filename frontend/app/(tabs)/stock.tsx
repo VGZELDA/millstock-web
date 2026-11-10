@@ -12,6 +12,7 @@ import { useToast } from "@/src/components/toast";
 import { EntryHome } from "@/src/components/entry-home";
 import { MergeStockSheet } from "@/src/components/merge-stock-sheet";
 import { useCan } from "@/src/perms";
+import { useAuth } from "@/src/auth";
 import { exportStockExcel } from "@/src/utils/stock-excel";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
@@ -26,6 +27,7 @@ function StockScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const can = useCan();
+  const { signOut } = useAuth();
   const canMerge = can("products_edit") && can("products_delete");
   const canSelect = can("transfer") || canMerge;
   const insets = useSafeAreaInsets();
@@ -35,7 +37,14 @@ function StockScreen() {
   const [grade, setGrade] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const toast = useToast();
+  const signOutFromHeader = async () => {
+    setSigningOut(true);
+    try { await signOut(); }
+    catch (e: any) { toast(e.message ?? "Could not sign out. Please try again.", "error"); }
+    finally { setSigningOut(false); }
+  };
 
   const exportExcel = async () => {
     setExporting(true);
@@ -132,6 +141,11 @@ function StockScreen() {
         <View style={styles.titleRow}>
           <Text style={styles.title}>STOCK</Text>
           <View style={styles.titleLeft}>
+            <Pressable testID="stock-sign-out-button" accessibilityRole="button" accessibilityLabel="Sign out"
+              disabled={signingOut} onPress={signOutFromHeader} style={[styles.importBtn, signingOut && { opacity: 0.5 }]} hitSlop={6}>
+              <MaterialDesignIcons name="logout" size={18} color={colors.onSurface} />
+              <Text style={styles.importText}>{signingOut ? "SIGNING OUT…" : "SIGN OUT"}</Text>
+            </Pressable>
             {can("opening_import") && <Pressable testID="import-stock-button" onPress={() => router.push("/import-stock")} style={styles.importBtn} hitSlop={6}>
               <MaterialDesignIcons name="file-upload-outline" size={18} color={colors.onSurface} />
               <Text style={styles.importText}>IMPORT</Text>
@@ -400,13 +414,16 @@ const useStyles = makeStyles((c) => ({
   header: { backgroundColor: c.surface, borderBottomWidth: 2, borderBottomColor: c.onSurface },
   titleRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    rowGap: spacing.sm,
+    columnGap: spacing.md,
     alignItems: "flex-end",
     justifyContent: "space-between",
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.sm,
   },
   title: { fontSize: 32, fontWeight: "900", color: c.onSurface, letterSpacing: -1 },
-  titleLeft: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  titleLeft: { flexDirection: "row", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", gap: spacing.sm },
   importBtn: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1.5, borderColor: c.onSurface, paddingHorizontal: spacing.sm, height: 32 },
   importText: { fontSize: 11, fontWeight: "900", color: c.onSurface, letterSpacing: 0.5 },
   headActions: { flexDirection: "row", gap: spacing.lg },

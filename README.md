@@ -48,6 +48,7 @@ npm run setup:owner # interactive; requires the Supabase migrations first
 - Staff still use a 10-digit Indian phone number as a username, with a password and owner approval. No SMS, OTP or phone-verification subscription is needed.
 - Staff can submit one or multiple rows for their granted Production/Purchase/Sale permissions. Apply migration 007 and deploy the frontend to remove the former owner-only restriction. Photo reading still additionally requires Opening stock import permission.
 - Pending Change 1 adds per-entry Keep/Discard review for duplicate new entries, including repeated rows within a batch. See [LOCAL_TESTING.md](LOCAL_TESTING.md) for the isolated sample-data preview. Migration 008 is prepared for release and has not been applied remotely.
+- Pending Change 2 adds Sign Out before Import in the Stock header, reusing the existing session-clearing flow. Header actions wrap on narrow screens; no database update is needed for this button.
 - Owner accounts are explicitly created using the setup script. Public sign-up never grants owner access.
 - All database tables have RLS enabled, with no direct browser grants. The service key stays in server functions. Every API operation verifies user access and permissions.
 - Stock movements and their history records commit together in PostgreSQL. Weights use exact numeric values with three decimal places; negative stock is supported.

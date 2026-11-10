@@ -33,3 +33,11 @@ Matching uses **date + Production/Purchase/Sale type + recorded dimensions/grade
 Each warning needs an explicit Keep/Discard choice. Another user's newly matching saved entry, or changed submission data, invalidates the confirmation and requires a fresh review. All accepted rows save atomically. Discarding a single Sale also prevents its optional remainder transfer. Warnings never create products or modify stock/history. Matching uses recorded labels even if an old product was deleted/recreated or its history was remapped by a merge.
 
 For the eventual release, **008_duplicate_entry_review.sql** and the updated frontend/API must be deployed together. The draft migration is prepared but has not been applied to the remote database.
+
+## Change 2: Sign Out in the Stock header
+
+1. Open **http://localhost:8082** and sign in with the preview credentials above.
+2. On Stock, confirm **SIGN OUT** appears before **IMPORT** and **EXCEL**. The header wraps on narrow screens so actions remain reachable. Import/Excel retain their existing permission checks.
+3. Press **SIGN OUT**. You should return to Login. Refreshing the page must keep you signed out; you can sign in again using the same preview account.
+
+The button uses the existing Profile sign-out flow, including session revocation and clearing local authentication. Profile's Sign Out remains available. This change requires no database migration or new environment variable. Both changes are committed locally; nothing has been pushed.
