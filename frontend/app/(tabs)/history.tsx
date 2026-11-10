@@ -114,9 +114,6 @@ export default function HistoryScreen() {
           </Pressable>
           {selecting && <>
             <Text style={styles.selectionText}>{Object.keys(selected).length} selected</Text>
-            <Pressable style={[styles.quick, styles.selectionButton]} testID="history-select-shown" onPress={() => setSelected(Object.fromEntries((q.data ?? []).filter(canBulkEditEntry).slice(0, 500).map(t => [t.txn_id, t])))}>
-              <Text style={styles.quickText}>SELECT SHOWN</Text>
-            </Pressable>
             <Pressable style={[styles.quick, styles.selectionButton]} testID="history-bulk-edit" disabled={!Object.keys(selected).length} onPress={() => setEditing(true)}>
               <Text style={[styles.quickText, !Object.keys(selected).length && { opacity: 0.4 }]}>EDIT SELECTED</Text>
             </Pressable>

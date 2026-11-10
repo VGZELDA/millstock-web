@@ -41,3 +41,11 @@ For the eventual release, **008_duplicate_entry_review.sql** and the updated fro
 3. Press **SIGN OUT**. You should return to Login. Refreshing the page must keep you signed out; you can sign in again using the same preview account.
 
 The button uses the existing Profile sign-out flow, including session revocation and clearing local authentication. Profile's Sign Out remains available. This change requires no database migration or new environment variable. Both changes are committed locally; nothing has been pushed.
+
+## Change 3: remove Select Shown from History
+
+1. Sign in to the isolated preview and open **History**.
+2. Choose **SELECT ENTRIES**. Confirm the toolbar shows the selection count and **EDIT SELECTED**, with no Select Shown button.
+3. Tick individual Production/Purchase/Sale entries. Confirm the count updates and **EDIT SELECTED** opens the existing bulk date/type editor. Cancel the editor to leave the sample data unchanged.
+
+The individual checkboxes and Cancel Selection remain available. This change requires no database migration or environment changes and stays local until release is requested.

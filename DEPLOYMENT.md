@@ -321,7 +321,7 @@ If cutover fails before people start writing to the new app, keep using the froz
 
 ### Change dates or types for multiple entries
 
-In **History**, filter the list if needed, then choose **SELECT ENTRIES**. Tick Production, Purchase and Sale entries, or use **SELECT SHOWN** for eligible rows currently loaded (up to 500; this does not select hidden history). Choose **EDIT SELECTED**. Pick a new date with the calendar, choose Production/Purchase/Sale, or change both. Blank date and KEEP TYPE retain each entry's corresponding value. Choose **REVIEW CHANGES**, check the entry counts and net stock adjustment, then **CONFIRM CHANGES**. Cancel saves nothing. Changing History filters clears the selection.
+In **History**, filter the list if needed, then choose **SELECT ENTRIES**. Tick the individual Production, Purchase and Sale entries you want to change (up to 500), then choose **EDIT SELECTED**. Pick a new date with the calendar, choose Production/Purchase/Sale, or change both. Blank date and KEEP TYPE retain each entry's corresponding value. Choose **REVIEW CHANGES**, check the entry counts and net stock adjustment, then **CONFIRM CHANGES**. Cancel saves nothing. Changing History filters clears the selection.
 
 The owner and staff with `txn_edit` and `view_history` can use this option. Transfer and Opening entries are excluded. Quantities, products, notes and original operator names stay the same. Changing a 5 MT Production/Purchase entry to Sale reduces stock by 10 MT; switching it back increases stock by 10 MT. Negative stock remains supported. A date-only change has no stock effect. Type changes require the product to still exist; deleted-product history can still change date.
 
