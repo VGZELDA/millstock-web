@@ -262,6 +262,7 @@ function StockScreen() {
       ) : (
         <FlatList
           testID="stock-list"
+          stickyHeaderIndices={stock.data?.length ? [0] : undefined}
           data={stock.data}
           keyExtractor={(i) => i.item_id}
           refreshControl={<RefreshControl refreshing={stock.isRefetching} onRefresh={refresh} tintColor={colors.brand} />}

@@ -67,9 +67,10 @@ export default function TabsLayout() {
         name="add"
         options={{
           title: "Add",
+          tabBarLabelStyle: { color: colors.error, fontWeight: "800", fontSize: 11, letterSpacing: 0.5 },
           href: showAdd ? undefined : null,
           tabBarButtonTestID: "tab-add",
-          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="plus-circle-outline" color={color} size={size} />,
+          tabBarIcon: ({ size }) => <MaterialDesignIcons name="plus-circle-outline" color={colors.error} size={size} />,
         }}
       />
       <Tabs.Screen
