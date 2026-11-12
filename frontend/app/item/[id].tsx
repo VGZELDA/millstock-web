@@ -73,7 +73,8 @@ function ItemScreen() {
 
   const it = item.data;
   const w = num(weight);
-  const validW = w > 0;
+  const isWeightLoss = mode === "transfer" && dest === "weight_loss";
+  const validW = Number.isFinite(w) && (isWeightLoss ? w !== 0 : w > 0);
   const remaining = mode === "sale" && validW ? it.weight_mt - w : it.weight_mt;
   const destOptions: { key: Dest; label: string }[] =
     mode === "sale"
@@ -208,7 +209,7 @@ function ItemScreen() {
               setWeight(v);
               setError(null);
             }}
-            keyboardType="decimal-pad"
+            keyboardType={isWeightLoss ? "default" : "decimal-pad"}
             placeholder="0.000"
             testID="input-weight"
           />
@@ -246,7 +247,7 @@ function ItemScreen() {
               )}
               <Text style={styles.transferLabel}>MOVE TO</Text>
               <Segmented testPrefix="transfer-dest" value={dest} onChange={setDest} options={destOptions} />
-              {dest === "weight_loss" && <Text style={styles.transferLabel} testID="weight-loss-note">Deducts from this item and total stock. No stock is added to another category.</Text>}
+              {isWeightLoss && <Text style={styles.transferLabel} testID="weight-loss-note">Positive weight deducts stock. Negative weight adds it back.</Text>}
             </View>
           )}
 

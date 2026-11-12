@@ -24,7 +24,7 @@ export function TxnRow({
     purchase: { label: "PURCHASE", sign: "+", color: colors.info },
     opening: { label: "OPENING", sign: t.weight_mt >= 0 ? "+" : "", color: colors.warning },
     sale: { label: "SALE", sign: "−", color: colors.error },
-    weight_loss: { label: "WEIGHT LOSS", sign: "−", color: colors.error },
+    weight_loss: { label: "WEIGHT LOSS", sign: t.weight_mt < 0 ? "+" : "−", color: t.weight_mt < 0 ? colors.success : colors.error },
     transfer: { label: "TRANSFER", sign: "→", color: colors.brandPrimary },
   }[t.type];
 
@@ -56,7 +56,7 @@ export function TxnRow({
           <View style={styles.right}>
             <Text style={[styles.weight, { color: meta.color }]}>
               {meta.sign}
-              {fmtMT(t.weight_mt)}
+              {fmtMT(t.type === "weight_loss" ? Math.abs(t.weight_mt) : t.weight_mt)}
             </Text>
             <Text style={styles.bal}>BAL {fmtMT(t.balance_after)}</Text>
           </View>

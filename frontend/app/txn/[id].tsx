@@ -51,7 +51,7 @@ function AmendTxn() {
 
   const save = async () => {
     const w = num(weight);
-    const allowNeg = q.data?.type === "transfer" || q.data?.type === "opening";
+    const allowNeg = q.data?.type === "transfer" || q.data?.type === "opening" || q.data?.type === "weight_loss";
     if (!Number.isFinite(w) || w === 0 || (!allowNeg && w < 0)) return setError("Enter weight in MT.");
     const isoDate = fromDMY(date);
     if (!isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
@@ -105,7 +105,7 @@ function AmendTxn() {
                 {t.to_category ? ` → ${CATEGORY_LABELS[t.to_category]}` : ""} · by {t.user_name}
               </Text>
             </View>
-            <Field big label="WEIGHT (MT)" value={weight} onChangeText={(v) => { setWeight(v); setError(null); }} keyboardType="decimal-pad" testID="amend-input-weight" />
+            <Field big label="WEIGHT (MT)" value={weight} onChangeText={(v) => { setWeight(v); setError(null); }} keyboardType={t.type === "weight_loss" ? "default" : "decimal-pad"} testID="amend-input-weight" />
             <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="amend-input-date" />
             <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="amend-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
             <Text style={styles.muted}>Stock is adjusted automatically by the difference (original {fmtMT(t.weight_mt)} MT).</Text>

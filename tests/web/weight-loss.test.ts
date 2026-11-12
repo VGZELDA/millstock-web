@@ -45,15 +45,15 @@ test('loss reduces only source and total stock, creates no destination, and is s
   assert.equal(summary.sale.count, 0); assert.equal(summary.transfer.count, 0);
 });
 
-test('blank weight loses the full positive balance; invalid losses roll back without changing any records', async () => {
+test('blank weight uses the full balance; invalid losses roll back without changing any records', async () => {
   const it = await item(); assert.equal((await loss(it.item_id, null)).item.weight_mt, 0);
-  for (const [id, weight] of [[it.item_id, null], [it.item_id, 1], [(await item()).item_id, 11], [it.item_id, -1], [it.item_id, 0], [it.item_id, 'bad']] as const) {
+  for (const weight of [null, 0, -0.0001, 'bad']) {
     const before = await snapshot();
-    await assert.rejects(api('POST', `/stock/${id}/weight-loss`, { weight_mt: weight }));
+    await assert.rejects(api('POST', `/stock/${it.item_id}/weight-loss`, { weight_mt: weight }));
     assert.deepEqual(await snapshot(), before);
   }
   const negative = await item(); await api('POST', `/stock/${negative.item_id}/sale`, { weight_mt: 11 });
-  await assert.rejects(loss(negative.item_id, null), /positive/);
+  assert.equal((await loss(negative.item_id, null)).item.weight_mt, 0);
   const valid = await item(), before = await snapshot();
   await assert.rejects(api('POST', `/stock/${valid.item_id}/weight-loss`, { weight_mt: 2, date: '2026-02-30' }));
   assert.deepEqual(await snapshot(), before);
@@ -64,8 +64,9 @@ test('amending a loss adjusts only its source; deleting it restores stock withou
   const [tx] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'weight_loss' });
   await api('PUT', `/transactions/${tx.txn_id}`, { weight_mt: 3.5, date: '2026-11-09', note: 'Corrected loss' });
   assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 6.5);
-  await assert.rejects(api('PUT', `/transactions/${tx.txn_id}`, { weight_mt: -1 }), /positive/);
-  await assert.rejects(api('PUT', `/transactions/${tx.txn_id}`, { weight_mt: 11 }), /exceed/);
+  await api('PUT', `/transactions/${tx.txn_id}`, { weight_mt: -1 });
+  assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 11);
+  await assert.rejects(api('PUT', `/transactions/${tx.txn_id}`, { weight_mt: 0 }), /non-zero/);
   await api('DELETE', `/transactions/${tx.txn_id}`);
   assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 10);
   assert.equal((await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'weight_loss' })).length, 0);
@@ -85,20 +86,22 @@ test('migration reruns preserve existing balances and loss history; loss is excl
   const it = await item(); await loss(it.item_id);
   const [tx] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'weight_loss' });
   const before = await snapshot();
-  await db.exec(await readFile(new URL('010_weight_loss.sql', folder), 'utf8'));
+  await db.exec(await readFile(new URL('011_signed_weight_loss.sql', folder), 'utf8'));
   assert.deepEqual(await snapshot(), before);
   await assert.rejects(db.query('select millstock_bulk_edit($1::uuid,$2::uuid,$3::jsonb)', [owner, session, JSON.stringify({ txn_ids: [tx.txn_id], type: 'sale', expected_entries: { [tx.txn_id]: tx } })]), /Select only Production/);
   assert.deepEqual(await snapshot(), before);
 });
 
 
-test('repeated losses require Keep or Discard and do not deduct before confirmation', async () => {
-  const it = await item(); await loss(it.item_id);
-  const before = await snapshot(), warning = await loss(it.item_id);
+test('positive losses may exceed stock, negative losses add stock, and duplicates match the signed amount', async () => {
+  const it = await item();
+  assert.equal((await loss(it.item_id, 11)).item.weight_mt, -1);
+  assert.equal((await loss(it.item_id, -11)).item.weight_mt, 10);
+  const before = await snapshot(), warning = await loss(it.item_id, -11);
   assert.equal(warning.duplicate_review_required, true); assert.deepEqual(await snapshot(), before);
-  const body = { weight_mt: 2, date: '2026-11-10', note: 'Process loss' };
+  const body = { weight_mt: -11, date: '2026-11-10', note: 'Process loss' };
   const discarded = await api('POST', `/stock/${it.item_id}/weight-loss`, { ...body, duplicate_review: { token: warning.review.token, decisions: { '0': 'discard' } } });
   assert.equal(discarded.discarded, true); assert.deepEqual(await snapshot(), before);
   const kept = await api('POST', `/stock/${it.item_id}/weight-loss`, { ...body, duplicate_review: { token: warning.review.token, decisions: { '0': 'keep' } } });
-  assert.equal(kept.item.weight_mt, 6);
+  assert.equal(kept.item.weight_mt, 21);
 });
