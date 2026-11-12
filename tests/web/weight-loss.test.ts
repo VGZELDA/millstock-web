@@ -86,7 +86,7 @@ test('migration reruns preserve existing balances and loss history; loss is excl
   const it = await item(); await loss(it.item_id);
   const [tx] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'weight_loss' });
   const before = await snapshot();
-  await db.exec(await readFile(new URL('011_signed_weight_loss.sql', folder), 'utf8'));
+  await db.exec(await readFile(new URL('012_entry_weight_adjustment.sql', folder), 'utf8'));
   assert.deepEqual(await snapshot(), before);
   await assert.rejects(db.query('select millstock_bulk_edit($1::uuid,$2::uuid,$3::jsonb)', [owner, session, JSON.stringify({ txn_ids: [tx.txn_id], type: 'sale', expected_entries: { [tx.txn_id]: tx } })]), /Select only Production/);
   assert.deepEqual(await snapshot(), before);
@@ -104,4 +104,39 @@ test('positive losses may exceed stock, negative losses add stock, and duplicate
   assert.equal(discarded.discarded, true); assert.deepEqual(await snapshot(), before);
   const kept = await api('POST', `/stock/${it.item_id}/weight-loss`, { ...body, duplicate_review: { token: warning.review.token, decisions: { '0': 'keep' } } });
   assert.equal(kept.item.weight_mt, 21);
+});
+
+test('entry adjustments accumulate against the saved weight and preserve replacement and validation', async () => {
+  const it = await item();
+  await api('POST', `/stock/${it.item_id}/production`, { weight_mt: 3 });
+  const [tx] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'production' });
+  const path = `/transactions/${tx.txn_id}`;
+  assert.equal((await api('PUT', path, { weight_delta_mt: 0.5 })).weight_mt, 3.5);
+  assert.equal((await api('PUT', path, { weight_delta_mt: -0.75 })).weight_mt, 2.75);
+  assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 12.75);
+
+  const before = await snapshot();
+  await assert.rejects(api('PUT', path, { weight_delta_mt: -3 }), /positive/);
+  await assert.rejects(api('PUT', path, { weight_delta_mt: 0.0001 }), /non-zero/);
+  await assert.rejects(api('PUT', path, { weight_delta_mt: 1, weight_mt: 8 }), /either/);
+  await assert.rejects(api('PUT', path, { weight_delta_mt: 1 }, {}, staff, staffSession), /permission/);
+  assert.deepEqual(await snapshot(), before);
+
+  assert.equal((await api('PUT', path, { weight_mt: 4 })).weight_mt, 4);
+  assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 14);
+});
+
+test('entry adjustments respect outgoing weights and update both ends of a transfer', async () => {
+  const it = await item();
+  const moved = await api('POST', `/stock/${it.item_id}/transfer`, { to_category: 'end_cutting', weight_mt: 2 });
+  const [transfer] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'transfer' });
+  assert.equal((await api('PUT', `/transactions/${transfer.txn_id}`, { weight_delta_mt: 1 })).weight_mt, 3);
+  assert.equal((await api('GET', `/stock/${moved.transfer_item_id}`)).weight_mt, 3);
+  assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 7);
+
+  await loss(it.item_id, 2);
+  const [lossEntry] = await api('GET', '/transactions', {}, { item_id: it.item_id, type: 'weight_loss' });
+  assert.equal((await api('PUT', `/transactions/${lossEntry.txn_id}`, { weight_delta_mt: -3 })).weight_mt, -1);
+  assert.equal((await api('GET', `/stock/${it.item_id}`)).weight_mt, 8);
+  assert.equal((await api('GET', `/stock/${moved.transfer_item_id}`)).weight_mt, 3);
 });

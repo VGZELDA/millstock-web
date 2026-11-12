@@ -8,7 +8,7 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboa
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, CATEGORY_LABELS, fmtMT, Transaction } from "@/src/api";
-import { Field, PrimaryButton } from "@/src/components/form";
+import { Field, PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { useToast } from "@/src/components/toast";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
@@ -28,6 +28,8 @@ function AmendTxn() {
   const q = useQuery({ queryKey: ["txn", id], queryFn: () => api<Transaction>(`/transactions/${id}`) });
 
   const [weight, setWeight] = useState("");
+  const [adjustment, setAdjustment] = useState("");
+  const [weightMode, setWeightMode] = useState<"set" | "adjust">("set");
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +40,8 @@ function AmendTxn() {
   if (q.data && loadedId !== q.data.txn_id) {
     setLoadedId(q.data.txn_id);
     setWeight(String(q.data.weight_mt));
+    setAdjustment("");
+    setWeightMode("set");
     setDate(toDMY(q.data.date));
     setNote(q.data.note ?? "");
   }
@@ -49,16 +53,26 @@ function AmendTxn() {
     goBack();
   };
 
+  const t = q.data;
+  const adjusting = weightMode === "adjust";
+  const allowNeg = t?.type === "transfer" || t?.type === "opening" || t?.type === "weight_loss";
+  const enteredAdjustment = num(adjustment);
+  const adjustmentThousandths = Math.sign(enteredAdjustment) * Math.round(Math.abs(enteredAdjustment) * 1000);
   const save = async () => {
     const w = num(weight);
-    const allowNeg = q.data?.type === "transfer" || q.data?.type === "opening" || q.data?.type === "weight_loss";
-    if (!Number.isFinite(w) || w === 0 || (!allowNeg && w < 0)) return setError("Enter weight in MT.");
+    if (adjusting && (!Number.isFinite(adjustmentThousandths) || adjustmentThousandths === 0)) {
+      return setError("Enter a nonzero adjustment in MT, such as +0.500 or -0.500.");
+    }
+    if (!adjusting && (!Number.isFinite(w) || w === 0 || (!allowNeg && w < 0))) {
+      return setError("Enter weight in MT.");
+    }
     const isoDate = fromDMY(date);
     if (!isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
     setSaving(true);
     setError(null);
     try {
-      await api(`/transactions/${id}`, { method: "PUT", body: { weight_mt: w, date: isoDate, note: note || null } });
+      const weightChange = adjusting ? { weight_delta_mt: enteredAdjustment } : { weight_mt: w };
+      await api(`/transactions/${id}`, { method: "PUT", body: { ...weightChange, date: isoDate, note: note || null } });
       done("Entry amended, stock adjusted");
     } catch (e: any) {
       setError(e.message);
@@ -77,8 +91,6 @@ function AmendTxn() {
       toast(e.message, "error");
     }
   };
-
-  const t = q.data;
 
   return (
     <View style={styles.root} testID="amend-txn-screen">
@@ -105,7 +117,27 @@ function AmendTxn() {
                 {t.to_category ? ` → ${CATEGORY_LABELS[t.to_category]}` : ""} · by {t.user_name}
               </Text>
             </View>
-            <Field big label="WEIGHT (MT)" value={weight} onChangeText={(v) => { setWeight(v); setError(null); }} keyboardType={t.type === "weight_loss" ? "default" : "decimal-pad"} testID="amend-input-weight" />
+            <Segmented<"set" | "adjust">
+              options={[
+                { key: "set", label: "SET WEIGHT" },
+                { key: "adjust", label: "ADJUST BY AMOUNT" },
+              ]}
+              value={weightMode}
+              onChange={(mode) => { setWeightMode(mode); setError(null); }}
+              testPrefix="amend-weight-mode"
+            />
+            {adjusting ? (
+              <>
+                <Field big label="ADJUSTMENT (MT)" value={adjustment} onChangeText={(v) => { setAdjustment(v); setError(null); }} keyboardType="default" placeholder="+0.500 or -0.500" testID="amend-input-adjustment" />
+                {Number.isFinite(adjustmentThousandths) && adjustmentThousandths !== 0 && (
+                  <Text style={styles.muted} testID="amend-weight-preview">
+                    New entry weight: {fmtMT((Math.round(t.weight_mt * 1000) + adjustmentThousandths) / 1000)} MT
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Field big label="WEIGHT (MT)" value={weight} onChangeText={(v) => { setWeight(v); setError(null); }} keyboardType={allowNeg ? "default" : "decimal-pad"} testID="amend-input-weight" />
+            )}
             <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="amend-input-date" />
             <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="amend-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
             <Text style={styles.muted}>Stock is adjusted automatically by the difference (original {fmtMT(t.weight_mt)} MT).</Text>

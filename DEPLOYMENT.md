@@ -26,7 +26,7 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, `007_staff_multi_entry.sql`, `008_duplicate_entry_review.sql`, `009_consistent_size_matching.sql`, `010_weight_loss.sql`, then `011_signed_weight_loss.sql`, each in a new query.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, `007_staff_multi_entry.sql`, `008_duplicate_entry_review.sql`, `009_consistent_size_matching.sql`, `010_weight_loss.sql`, `011_signed_weight_loss.sql`, then `012_entry_weight_adjustment.sql`, each in a new query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
@@ -382,3 +382,7 @@ After an explicitly requested push, deploy the new frontend in Netlify and run *
 Migration 010 adds the `weight_loss` transaction type. Apply `011_signed_weight_loss.sql` after 010 to enable signed losses. Item -> Move -> Weight Loss deducts positive amounts and adds back negative amounts. Leaving weight blank uses the full balance. A positive loss can leave a negative stock balance. It uses the existing Move (`transfer`) permission, supports the duplicate review, and has its own History filter and total. Amendments/deletions adjust the source balance; bulk conversion between Production/Purchase/Sale excludes losses.
 
 Check one small loss on a test project: source and total stock both decrease by the same amount, other categories remain unchanged, and History -> Weight Loss shows the record. The isolated local preview already exercises this migration without using the live database.
+
+## Activate entry weight adjustments
+
+Apply `012_entry_weight_adjustment.sql` in the Supabase SQL Editor after migration 011, then deploy the updated frontend. In Amend Entry, **Adjust by Amount** adds the signed amount to the latest saved entry weight. The resulting weight follows the same rules as **Set Weight**.
