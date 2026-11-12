@@ -91,6 +91,29 @@ test('Miss Roll imports as a distinct mixed-size total and contributes to total 
   assert.ok(history.every((entry: { type: string }) => entry.type === 'opening'));
 });
 
+test('bulk entries retain their own notes through duplicate review and support older batch notes', async () => {
+  const item = await api('POST', '/stock', { width: 1750, thickness: 8, grade: 'ROWNOTES' });
+  const date = '2026-11-10';
+  const body = { type: 'purchase', date, note: 'Legacy note', rows: [
+    { item_id: item.item_id, weight_mt: 1, note: 'First load' },
+    { item_id: item.item_id, weight_mt: 1, note: 'Discard this note' },
+    { size: '1750x8', grade: 'ROWNOTES', weight_mt: 2, note: 'Second load' },
+    { item_id: item.item_id, weight_mt: 3, note: null },
+    { item_id: item.item_id, weight_mt: 4 },
+  ] };
+  const warning = await api('POST', '/entries/bulk', body);
+  assert.equal(warning.duplicate_review_required, true);
+  assert.equal(warning.review.duplicates[0].row_index, 1);
+  const result = await api('POST', '/entries/bulk', {
+    ...body, duplicate_review: { token: warning.review.token, decisions: { '1': 'discard' } },
+  });
+  assert.equal(result.count, 4);
+  const history = await api('GET', '/transactions', {}, { item_id: item.item_id });
+  assert.deepEqual(Object.fromEntries(history.map((entry: { weight_mt: number; note: string | null }) => [entry.weight_mt, entry.note])), {
+    1: 'First load', 2: 'Second load', 3: null, 4: 'Legacy note',
+  });
+});
+
 test('migration reruns retain stock/history and normalization helpers are not exposed to browser roles',async()=>{
   const before=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
   await db.exec(await readFile(new URL('../../supabase/migrations/009_consistent_size_matching.sql',import.meta.url),'utf8'));

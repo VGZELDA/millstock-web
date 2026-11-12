@@ -26,7 +26,7 @@ Start by checking the current [Supabase plans](https://supabase.com/pricing) and
 2. Save its database password in your password manager. The web app uses API keys rather than this password.
 3. Open **SQL Editor** and create a new query.
 4. Copy the complete contents of `supabase/migrations/001_millstock.sql`, paste and run it.
-5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, `007_staff_multi_entry.sql`, `008_duplicate_entry_review.sql`, `009_consistent_size_matching.sql`, `010_weight_loss.sql`, `011_signed_weight_loss.sql`, `012_entry_weight_adjustment.sql`, then `013_miss_roll.sql`, each in a new query.
+5. Run the remaining migrations in order: `002_legacy_import.sql`, `003_history_date_order.sql`, `004_stock_merge.sql`, `005_bulk_entry_edit.sql`, `006_photo_scan_jobs.sql`, `007_staff_multi_entry.sql`, `008_duplicate_entry_review.sql`, `009_consistent_size_matching.sql`, `010_weight_loss.sql`, `011_signed_weight_loss.sql`, `012_entry_weight_adjustment.sql`, `013_miss_roll.sql`, then `014_entry_row_notes.sql`, each in a new query.
 6. Confirm that `profiles`, `app_sessions`, `rate_limits`, `stock_items`, `transactions` and `stock_merges` exist. RLS is enabled and browser database access is denied; application requests go through the server API.
 
 Run each migration once, in numeric order. If something fails, inspect the error before continuing. Do not paste them repeatedly into a database that already contains the app.
@@ -390,3 +390,7 @@ Apply `012_entry_weight_adjustment.sql` in the Supabase SQL Editor after migrati
 ## Activate Miss Roll
 
 Run `supabase/migrations/013_miss_roll.sql` in the Supabase SQL Editor after migration 012. Deploy the matching build in Netlify. Miss Roll appears beside Under/Over MT on Import and counts toward total stock. Reimporting its mixed-size total replaces the previous amount.
+
+## Activate per-entry notes
+
+Apply `supabase/migrations/014_entry_row_notes.sql` after migration 013 before using the new Netlify build. Each Add entry can then save its own optional note. Existing entries keep their notes.

@@ -7,7 +7,7 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboa
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, CATEGORY_LABELS, fmtMT, gradeKey, StockItem } from "@/src/api";
-import { Field, PrimaryButton, Segmented } from "@/src/components/form";
+import { PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
@@ -17,7 +17,7 @@ import { useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type EntryType = "production" | "purchase" | "sale";
-type Row = { key: number; item: StockItem | null; size: string; grade: string; weight: string; fromScan?: boolean };
+type Row = { key: number; item: StockItem | null; size: string; grade: string; weight: string; note: string; fromScan?: boolean };
 
 const today = () => {
   const d = new Date();
@@ -25,7 +25,8 @@ const today = () => {
 };
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 let nextKey = 1;
-const newRow = (): Row => ({ key: nextKey++, item: null, size: "", grade: "", weight: "" });
+const newRow = (): Row => ({ key: nextKey++, item: null, size: "", grade: "", weight: "", note: "" });
+const hasInput = (r: Row) => r.item || r.size.trim() || r.grade.trim() || r.weight.trim() || r.note.trim();
 
 export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embedded?: boolean; initialType?: string; onSaved?: () => void }) {
   const styles = useStyles();
@@ -47,7 +48,6 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
 
   const [type, setType] = useState<EntryType>(types.includes(initialType as EntryType) ? (initialType as EntryType) : (types[0] ?? "production"));
   const [date, setDate] = useState(toDMY(today()));
-  const [note, setNote] = useState("");
   const [rows, setRows] = useState<Row[]>(() => [newRow(), newRow(), newRow()]);
   const [focus, setFocus] = useState<{ key: number; field: "size" | "grade" } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
       fromScan: true,
     }));
     // A new scan replaces rows from the previous scan; rows typed by hand are kept.
-    setRows((rs) => [...rs.filter((r) => !r.fromScan && (r.item || r.size.trim() || r.grade.trim() || r.weight.trim())), ...read]);
+    setRows((rs) => [...rs.filter((r) => !r.fromScan && hasInput(r)), ...read]);
     toast(`${d.rows.length} rows read from photo — please check before saving`);
   };
 
@@ -120,9 +120,10 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
     if (!types.includes(type)) return setError("You do not have permission to enter this type. Ask the owner.");
     const isoDate = fromDMY(date);
     if (!isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
-    const used = rows.filter((r) => r.item || r.size.trim() || r.grade.trim() || r.weight.trim());
+    const used = rows.filter(hasInput);
     if (!used.length) return setError("Add at least one row.");
-    for (const [i, r] of used.entries()) {
+    for (const [i, r] of rows.entries()) {
+      if (!hasInput(r)) continue;
       if (!r.item && !parseSize(r.size)) return setError(`Row ${i + 1}: enter width x thickness, optionally x length (e.g. 1250x8x6000).`);
       if (!r.item && !r.grade.trim()) return setError(`Row ${i + 1}: enter grade.`);
       if (!(num(r.weight) > 0)) return setError(`Row ${i + 1}: enter weight in MT.`);
@@ -132,10 +133,11 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
       const res = await duplicateEntry.save<{ count: number; total_mt: number; created_products: number; discarded: number }>("/entries/bulk", {
           type,
           date: isoDate,
-          note: note || null,
-          rows: used.map((r) =>
-            r.item ? { item_id: r.item.item_id, weight_mt: num(r.weight) } : { size: r.size, grade: r.grade, weight_mt: num(r.weight) },
-          ),
+          rows: used.map((r) => ({
+            ...(r.item ? { item_id: r.item.item_id } : { size: r.size, grade: r.grade }),
+            weight_mt: num(r.weight),
+            note: r.note.trim() || null,
+          })),
       });
       if (!res) return;
       qc.invalidateQueries();
@@ -179,10 +181,7 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
             ] as { key: EntryType; label: string }[]
           ).filter((o) => types.includes(o.key))}
         />}
-        <View style={styles.row2}>
-          <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />
-          <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="bulk-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
-        </View>
+        <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />
 
         <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS, OPTIONAL x LENGTH) AND GRADE, OR PICK FROM LIST</Text>
         <View style={styles.colHead}>
@@ -305,6 +304,15 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
                   </Text>
                 </View>
               ) : null}
+              <TextInput
+                testID={`bulk-row-${idx}-note`}
+                accessibilityLabel={`Row ${idx + 1} note (optional)`}
+                value={r.note}
+                onChangeText={(note) => update(r.key, { note })}
+                placeholder="Note (optional)"
+                placeholderTextColor={colors.muted}
+                style={styles.noteInput}
+              />
             </View>
           );
         })}
@@ -336,13 +344,13 @@ const useStyles = makeStyles((c) => ({
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   title: { fontSize: font.xl, fontWeight: "900", color: c.onSurface },
   form: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
-  row2: { flexDirection: "row", gap: spacing.sm },
   th: { color: c.muted, fontSize: 11, fontWeight: "900", letterSpacing: 1, marginTop: spacing.sm },
   line: { gap: spacing.sm, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: c.border },
   lineTop: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   colHead: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: c.surfaceInverse, paddingVertical: spacing.sm, marginBottom: -spacing.sm },
   colText: { color: c.onSurfaceInverse, fontSize: 10, fontWeight: "900", letterSpacing: 0.5, textAlign: "center" },
   lineBottom: { flexDirection: "row", alignItems: "center", paddingLeft: 20 },
+  noteInput: { marginLeft: 20, minHeight: 44, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: spacing.sm, fontSize: font.base, color: c.onSurface },
   input: { minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: 13, fontFamily: mono, color: c.onSurface, backgroundColor: c.surface },
   dropLeft: { marginLeft: 20, width: "62%" },
   dropRight: { alignSelf: "flex-end", width: "62%", marginRight: 36 },
