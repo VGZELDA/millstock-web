@@ -1,8 +1,7 @@
-import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
-import { useState } from "react";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -102,12 +101,13 @@ function StockScreen() {
       else n.add(id);
       return n;
     });
-  const exitSelect = () => {
+  const exitSelect = useCallback(() => {
     setSelectMode(false);
     setSelected(new Set());
     setMoveChoices(false);
     setMergeItems(null);
-  };
+  }, []);
+  useFocusEffect(useCallback(() => exitSelect, [exitSelect]));
   const allSelected = !!stock.data?.length && visibleSel.length === stock.data.length;
   const mergeSelected = async (request: MergeStockRequest) => {
     const result = await api<MergeStockResult>("/stock/merge", { method: "POST", body: request });
@@ -511,4 +511,5 @@ const useStyles = makeStyles((c) => ({
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
 }));
 
-export default resetOnLeave(StockTab);
+// Keep the list mounted so tab switches and item edits preserve its scroll position.
+export default StockTab;

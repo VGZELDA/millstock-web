@@ -52,15 +52,15 @@ The individual checkboxes and Cancel Selection remain available. This change req
 
 ## Change 4: reset page state when navigating away
 
-Page content now unmounts when its route loses navigation focus and mounts fresh on return. Navigation containers, authentication and the shared query cache remain intact. This applies to Stock, History, Profile, entry/product/import/amendment forms, People/person details and login/access/password pages. Route parameters still provide the initial defaults (for example, an Add Purchase link opens Purchase, and an amendment opens the saved record's fields).
+History, Profile, entry/product/import/amendment forms, People/person details and login/access/password pages mount fresh on return. Navigation containers, authentication and the shared query cache remain intact. Route parameters still provide the initial defaults (for example, an Add Purchase link opens Purchase, and an amendment opens the saved record's fields). Stock keeps its scroll position and filters while clearing bulk selection when you leave.
 
 **Unsaved form input is discarded when you leave the page.** Saved records and your sign-in are retained. Opening/closing a dialog within the same page or switching browser windows does not count as leaving that app page. Photo/pending-review cleanup also runs when its page is left.
 
-1. On Stock choose a grade, type a search and select an item. Go to History and back. Confirm Main / All Grades / blank search / selection off, with the normal full stock list.
-2. Select End Cutting, leave Stock and return. Confirm Main is selected again.
+1. On Stock choose a grade, type a search and select an item. Go to History and back. Confirm the filters are retained and selection mode is off.
+2. Scroll Stock, go to History and return. Confirm the list stays at the same place. Open a visible item, edit it, and return to Stock. Confirm the updated item appears and the list stays near the same row. Use a narrow browser window if the sample stock list fits without scrolling.
 3. On History choose Production, open Filter, set a date range/grade/size and tick an entry. Leave for Stock and return. Confirm All types, no filters or selections, and the filter panel closed.
 4. On an item page type an unsaved weight, note and different date. Open one of its history entries with Edit, then close the amendment screen. Confirm the item-entry fields are empty, its date defaults to today and stock is unchanged. Do not press Save during this check.
-5. Scroll a page down, leave and return. Confirm it starts at the top. Pages should still open the intended route when using Back, and you should remain signed in.
+5. Scroll History down, leave and return. Confirm it starts at the top. Pages should still open the intended route when using Back, and you should remain signed in.
 
 This change requires no database migration or environment settings.
 
