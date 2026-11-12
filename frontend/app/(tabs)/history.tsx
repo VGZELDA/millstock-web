@@ -16,7 +16,7 @@ import { useCan } from "@/src/perms";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
 type TxnSummary = Record<string, { count: number; total_mt: number | null }>;
-const CAT_SHORT: Record<Category, string> = { main: "MAIN", end_cutting: "END CUT", under_over: "UNDER/OVER" };
+const CAT_SHORT: Record<Category, string> = { main: "MAIN", end_cutting: "END CUT", under_over: "UNDER/OVER", miss_roll: "MISS ROLL" };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const TYPES = [
@@ -136,7 +136,7 @@ function HistoryScreen() {
               ))}
             </View>
             <View style={styles.panelRow}>
-              {([null, "main", "end_cutting", "under_over"] as (Category | null)[]).map((c) => (
+              {([null, "main", "end_cutting", "under_over", "miss_roll"] as (Category | null)[]).map((c) => (
                 <Pressable key={c ?? "all"} testID={`history-cat-${c ?? "all"}`} onPress={() => setCategory(c)} style={[styles.quick, category === c && styles.quickActive]}>
                   <Text style={[styles.quickText, category === c && { color: colors.surface }]} numberOfLines={1}>
                     {c ? CAT_SHORT[c] : "ALL CAT."}

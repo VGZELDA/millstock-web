@@ -46,12 +46,13 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return res.json();
 }
 
-export type Category = "main" | "end_cutting" | "under_over";
+export type Category = "main" | "end_cutting" | "under_over" | "miss_roll";
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   main: "Main",
   end_cutting: "End Cutting",
   under_over: "Under/Over Size",
+  miss_roll: "Miss Roll",
 };
 
 export type StockItem = {

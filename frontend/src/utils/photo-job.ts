@@ -1,7 +1,7 @@
 export type PhotoExtraction = {
   type: 'production' | 'sale' | 'purchase' | null;
   date: string | null;
-  rows: { size: string; grade: string; weight_mt: number | null; category?: 'main' | 'end_cutting' | 'under_over' | null }[];
+  rows: { size: string; grade: string; weight_mt: number | null; category?: 'main' | 'end_cutting' | 'under_over' | 'miss_roll' | null }[];
 };
 export type PhotoJob = {
   job_id: string;

@@ -20,7 +20,7 @@ import { useCan } from "@/src/perms";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type Mode = "production" | "purchase" | "sale" | "transfer";
-type Dest = "weight_loss" | "none" | "end_cutting" | "under_over" | "main";
+type Dest = "weight_loss" | "none" | Category;
 
 const today = () => {
   const d = new Date();
@@ -76,6 +76,7 @@ function ItemScreen() {
   const isWeightLoss = mode === "transfer" && dest === "weight_loss";
   const validW = Number.isFinite(w) && (isWeightLoss ? w !== 0 : w > 0);
   const remaining = mode === "sale" && validW ? it.weight_mt - w : it.weight_mt;
+  const moveCategories = (Object.keys(CATEGORY_LABELS) as Category[]).filter((category) => category !== it.category);
   const destOptions: { key: Dest; label: string }[] =
     mode === "sale"
       ? [
@@ -83,14 +84,14 @@ function ItemScreen() {
           ...(["end_cutting", "under_over"] as const).filter((k) => k !== it.category).map((k) => ({ key: k as Dest, label: CATEGORY_LABELS[k].toUpperCase() })),
         ]
       : [
-          ...(["main", "end_cutting", "under_over"] as const).filter((k) => k !== it.category).map((k) => ({ key: k as Dest, label: CATEGORY_LABELS[k].toUpperCase() })),
+          ...moveCategories.map((key) => ({ key, label: CATEGORY_LABELS[key].toUpperCase() })),
           { key: "weight_loss", label: "WEIGHT LOSS" },
         ];
 
   const changeMode = (m: Mode) => {
     setMode(m);
     setError(null);
-    setDest(m === "transfer" ? (destOptions.length ? ((["main", "end_cutting", "under_over"] as const).filter((k) => k !== it.category)[0] as Dest) : "none") : "none");
+    setDest(m === "transfer" ? (moveCategories[0] ?? "none") : "none");
   };
 
   const submit = async () => {

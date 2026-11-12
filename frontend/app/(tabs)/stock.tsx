@@ -16,7 +16,7 @@ import { useAuth } from "@/src/auth";
 import { exportStockExcel } from "@/src/utils/stock-excel";
 import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
-const CATS: Category[] = ["main", "end_cutting", "under_over"];
+const CATS = Object.keys(CATEGORY_LABELS) as Category[];
 
 function StockTab() {
   const can = useCan();
@@ -198,11 +198,11 @@ function StockScreen() {
                 onPress={() => { setCategory(c); exitSelect(); }}
                 style={[styles.segBtn, active && styles.segBtnActive]}
               >
-                <Text style={[styles.segText, active && styles.segTextActive]} numberOfLines={1}>
+                <Text style={[styles.segText, active && styles.segTextActive]} numberOfLines={2}>
                   {CATEGORY_LABELS[c].toUpperCase()}
                 </Text>
                 <Text style={[styles.segVal, active && styles.segTextActive]}>
-                  {summary.data ? fmtMT(summary.data.totals[c]) : "—"}
+                  {summary.data ? fmtMT(summary.data.totals[c] ?? 0) : "—"}
                 </Text>
               </Pressable>
             );
@@ -369,7 +369,7 @@ function StockScreen() {
           {moveChoices && can("transfer") && <>
           <Text style={styles.moveLabel}>MOVE TO</Text>
           <View style={styles.moveRow}>
-            {(["main", "end_cutting", "under_over"] as Category[])
+            {CATS
               .filter((c) => c !== category)
               .map((c) => (
                 <Pressable

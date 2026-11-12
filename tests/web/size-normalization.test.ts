@@ -74,6 +74,23 @@ test('file/opening import normalizes separators and updates the correct length w
   assert.equal(stock.find((i:any)=>i.length===null).weight_mt,3);
 });
 
+test('Miss Roll imports as a distinct mixed-size total and contributes to total stock', async () => {
+  const before = await api('GET', '/stock/summary');
+  const [row] = await parseImport(new File(['Size,Grade,Weight,Category\n,,2.500,Miss Roll'], 'miss-roll.csv'));
+  assert.equal(row.category, 'miss_roll');
+  assert.deepEqual(await api('POST', '/stock/import-rows', { rows: [row] }), { created: 1, updated: 0, skipped: [] });
+  assert.deepEqual(await api('POST', '/stock/import-rows', { rows: [{ ...row, weight_mt: 4 }] }), { created: 0, updated: 1, skipped: [] });
+  const stock = await api('GET', '/stock', {}, { category: 'miss_roll' });
+  assert.equal(stock.length, 1);
+  assert.deepEqual([stock[0].width, stock[0].thickness, stock[0].grade, stock[0].weight_mt], [0, 0, 'MIXED', 4]);
+  const after = await api('GET', '/stock/summary');
+  assert.deepEqual(after.totals, { ...before.totals, miss_roll: 4 });
+  assert.equal(after.grand_total, before.grand_total + 4);
+  const history = await api('GET', '/transactions', {}, { category: 'miss_roll' });
+  assert.equal(history.length, 2);
+  assert.ok(history.every((entry: { type: string }) => entry.type === 'opening'));
+});
+
 test('migration reruns retain stock/history and normalization helpers are not exposed to browser roles',async()=>{
   const before=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
   await db.exec(await readFile(new URL('../../supabase/migrations/009_consistent_size_matching.sql',import.meta.url),'utf8'));

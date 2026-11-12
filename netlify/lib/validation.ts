@@ -33,6 +33,7 @@ export function category(raw: unknown): string | null {
   if (!value || /^(main|prime|regular)/.test(value)) return "main";
   if (/^(end|ec$|cutting|e\/c$)/.test(value)) return "end_cutting";
   if (/^(under|over|u\/o|o\/u|uo$|ou$)/.test(value)) return "under_over";
+  if (/^miss\s*roll$/.test(value)) return "miss_roll";
   return null;
 }
 

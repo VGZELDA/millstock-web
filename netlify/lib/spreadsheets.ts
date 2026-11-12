@@ -66,7 +66,7 @@ const LETTER_GRADES = new Set(["MS","MILDSTEEL","CHQ","HCHCR","OHNS","HSS","SS",
 const unusual = (grade: string) => !/\d/.test(gradeKey(grade)) && !LETTER_GRADES.has(gradeKey(grade));
 
 export async function stockExcel(items: Stock[], timezone: string) {
-  const totals = Object.fromEntries(["main","end_cutting","under_over"].map(c => [c, items.filter(i => i.category === c).reduce((sum, i) => sum + Number(i.weight_mt), 0)]));
+  const totals = Object.fromEntries(["main","end_cutting","under_over","miss_roll"].map(c => [c, items.filter(i => i.category === c).reduce((sum, i) => sum + Number(i.weight_mt), 0)]));
   const main = items.filter(i => i.category === "main" && Number(i.weight_mt) !== 0).sort((a,b) =>
     Number(unusual(a.grade)) - Number(unusual(b.grade)) || gradeKey(a.grade).localeCompare(gradeKey(b.grade)) || a.width-b.width || a.thickness-b.thickness || (a.length??0)-(b.length??0));
   const blocks = Math.min(4, Math.max(1, Math.ceil(main.length/60))), per = Math.max(1, Math.ceil(main.length/blocks));
@@ -75,7 +75,7 @@ export async function stockExcel(items: Stock[], timezone: string) {
   sheet.mergeCells(1,1,1,blocks*4-1); sheet.getCell(1,1).value = "STOCK STATEMENT";
   sheet.mergeCells(2,1,2,blocks*4-1);
   sheet.getCell(2,1).value = `As on ${new Intl.DateTimeFormat("en-GB", { timeZone: timezone, dateStyle: "short", timeStyle: "short" }).format(new Date())}`;
-  const summary: [string,number][] = [["MAIN STOCK",totals.main],["END CUTTING",totals.end_cutting],["UNDER/OVER SIZE",totals.under_over],["GRAND TOTAL",Object.values(totals).reduce((a,b)=>a+b,0)]];
+  const summary: [string,number][] = [["MAIN STOCK",totals.main],["END CUTTING",totals.end_cutting],["UNDER/OVER SIZE",totals.under_over],["MISS ROLL",totals.miss_roll],["GRAND TOTAL",Object.values(totals).reduce((a,b)=>a+b,0)]];
   summary.forEach(([label,weight], index) => { sheet.mergeCells(index+4,1,index+4,2); sheet.getCell(index+4,1).value=label; sheet.getCell(index+4,3).value=weight; sheet.getCell(index+4,3).numFmt="0.000"; });
   sheet.getCell(9,1).value = `MAIN STOCK DETAILS (${main.length} sizes)`;
   for (let block=0;block<blocks;block++) {

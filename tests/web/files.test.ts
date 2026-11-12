@@ -16,9 +16,12 @@ test('Excel export preserves numeric weights, hides zero balances and fits one A
     {item_id:'a',width:1250,thickness:8,grade:'EN31',category:'main',weight_mt:12.125},
     {item_id:'b',width:100,thickness:5,grade:'MS',category:'main',weight_mt:0},
     {item_id:'c',width:0,thickness:0,grade:'MIXED',category:'end_cutting',weight_mt:3},
+    {item_id:'d',width:0,thickness:0,grade:'MIXED',category:'miss_roll',weight_mt:2},
   ],'Asia/Kolkata');
   const book=new ExcelJS.Workbook(); await book.xlsx.load(buffer as never);
   const sheet=book.worksheets[0]; assert.equal(sheet.getCell('C4').value,12.125);
+  assert.equal(sheet.getCell('A7').value,'MISS ROLL'); assert.equal(sheet.getCell('C7').value,2);
+  assert.equal(sheet.getCell('C8').value,17.125);
   assert.equal(sheet.getCell('C11').value,12.125); assert.equal(sheet.getCell('C12').value,null);
   assert.equal(sheet.pageSetup.fitToHeight,1); assert.equal(sheet.pageSetup.paperSize,9);
 });

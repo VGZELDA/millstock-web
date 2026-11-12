@@ -102,3 +102,7 @@ The isolated preview applies migrations automatically when started. If it was al
 6. Repeat the same date/item/weight loss: the Keep/Discard duplicate warning must appear. Cancel or Discard must not deduct stock again. Keep records another loss if stock is sufficient.
 
 Production activation for signed losses needs **011_signed_weight_loss.sql**, applied after migration 010 in Supabase SQL Editor, plus the new Netlify frontend deployment.
+
+## Miss Roll opening stock
+
+Restart `npm.cmd run preview:duplicates` to load migration 013. In the local preview, open **Import**, enter `2.500` in **Miss Roll MT** beside **Under/Over MT**, and select **Save Totals**. Return to **Stock → Miss Roll** and verify the `2.500 MT` mixed-size item and the increase in total stock. Import `4.000` into Miss Roll and check that it replaces `2.500`.

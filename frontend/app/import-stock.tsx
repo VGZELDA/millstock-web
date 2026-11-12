@@ -18,8 +18,8 @@ import { uploadForm } from "@/src/utils/upload";
 
 type Result = { created: number; updated: number; skipped: { row: number; reason: string }[] };
 type PhotoRow = { key: number; size: string; grade: string; weight: string; category: Category };
-const CAT_SHORT: Record<Category, string> = { main: "M", end_cutting: "EC", under_over: "U/O" };
-const CAT_NEXT: Record<Category, Category> = { main: "end_cutting", end_cutting: "under_over", under_over: "main" };
+const CAT_SHORT: Record<Category, string> = { main: "M", end_cutting: "EC", under_over: "U/O", miss_roll: "MR" };
+const CAT_NEXT: Record<Category, Category> = { main: "end_cutting", end_cutting: "under_over", under_over: "miss_roll", miss_roll: "main" };
 let rowKey = 1;
 
 const SAMPLE = [
@@ -27,6 +27,7 @@ const SAMPLE = [
   ["1250x8", "E250", "45.500", "Main"],
   ["1500*10", "IS2062", "30", "End Cutting"],
   ["1250 X 6", "E350", "4.250", "Under/Over"],
+  ["", "", "2.000", "Miss Roll"],
 ];
 
 function ImportStock() {
@@ -45,6 +46,7 @@ function ImportStock() {
   const grades = useQuery({ queryKey: ["grades"], queryFn: () => api<string[]>("/grades") });
   const [lumpEc, setLumpEc] = useState("");
   const [lumpUo, setLumpUo] = useState("");
+  const [lumpMr, setLumpMr] = useState("");
 
   const saveLump = async () => {
     setError(null);
@@ -52,16 +54,21 @@ function ImportStock() {
       [
         ["end_cutting", lumpEc],
         ["under_over", lumpUo],
+        ["miss_roll", lumpMr],
       ] as [Category, string][]
     )
       .filter(([, v]) => v.trim())
       .map(([category, v]) => ({ size: "", grade: "", weight_mt: Number(v.replace(",", ".")), category }));
-    if (!rows.length) return setError("Enter End Cutting and/or Under/Over total.");
+    if (!rows.length) return setError("Enter at least one stock total.");
     if (rows.some((r) => !Number.isFinite(r.weight_mt) || r.weight_mt < 0)) return setError("Enter a valid weight.");
     setBusy(true);
     try {
       const res = await api<Result>("/stock/import-rows", { method: "POST", body: { rows } });
       qc.invalidateQueries();
+      if (res.skipped.length) {
+        setError(res.skipped.map(({ row, reason }) => `Row ${row}: ${reason}`).join("; "));
+        return;
+      }
       setResult(res);
       toast("Totals saved");
     } catch (e: any) {
@@ -230,16 +237,19 @@ function ImportStock() {
                   )}
                   </View>
                 ))}
-                <Text style={styles.hint}>Tap CAT to switch Main → End Cutting → Under/Over.</Text>
+                <Text style={styles.hint}>Tap CAT to switch Main → End Cutting → Under/Over → Miss Roll.</Text>
               </View>
             )}
-            <Text style={[styles.section, { marginTop: spacing.sm }]}>END CUTTING / UNDER-OVER · TOTAL ONLY (NO SIZE NEEDED)</Text>
+            <Text style={[styles.section, { marginTop: spacing.sm }]}>CATEGORY TOTALS (NO SIZE NEEDED)</Text>
             <View style={styles.lumpRow}>
               <View style={{ flex: 1 }}>
                 <Field label="END CUTTING MT" value={lumpEc} onChangeText={setLumpEc} keyboardType="decimal-pad" placeholder="0.000" testID="lump-end-cutting-input" />
               </View>
               <View style={{ flex: 1 }}>
                 <Field label="UNDER/OVER MT" value={lumpUo} onChangeText={setLumpUo} keyboardType="decimal-pad" placeholder="0.000" testID="lump-under-over-input" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field label="MISS ROLL MT" value={lumpMr} onChangeText={setLumpMr} keyboardType="decimal-pad" placeholder="0.000" testID="lump-miss-roll-input" />
               </View>
             </View>
             <PrimaryButton testID="lump-save-button" label="SAVE TOTALS" onPress={saveLump} loading={busy} />
