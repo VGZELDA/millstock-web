@@ -84,7 +84,11 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
     setError(null);
     setCategoryWeights((previous) => ({ ...previous, [category]: weight }));
   };
-  const total = [...rows, ...categoryRows].reduce((sum, row) => {
+  const rowTotal = rows.reduce((sum, row) => {
+    const weight = num(row.weight);
+    return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
+  }, 0);
+  const total = rowTotal + categoryRows.reduce((sum, row) => {
     const weight = num(row.weight);
     return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
   }, 0);
@@ -231,7 +235,6 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
         </View>
         {!headerDate && <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />}
 
-        <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS, OPTIONAL x LENGTH) AND GRADE, OR PICK FROM LIST</Text>
         <View style={styles.colHead}>
           <Text style={[styles.colText, { width: 16 }]}>#</Text>
           <Text style={[styles.colText, { flex: 1.3 }]}>SIZE</Text>
@@ -365,6 +368,10 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
             </View>
           );
         })}
+        <View style={styles.rowSubtotal}>
+          <Text style={styles.totalLabel}>SIZED ROWS SUBTOTAL</Text>
+          <Text style={styles.totalVal} testID="bulk-row-subtotal">{fmtMT(rowTotal)} MT</Text>
+        </View>
         <Pressable testID="bulk-add-row-button" onPress={() => setRows((rs) => [...rs, newRow()])} style={({ pressed }) => [styles.addRow, pressed && { opacity: 0.7 }]}>
           <MaterialDesignIcons name="plus" size={20} color={colors.onSurface} />
           <Text style={styles.addRowText}>ADD ROW</Text>
@@ -418,6 +425,7 @@ const useStyles = makeStyles((c) => ({
   addRow: { height: 48, borderWidth: 2, borderStyle: "dashed", borderColor: c.onSurface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm },
   addRowText: { fontWeight: "900", color: c.onSurface, letterSpacing: 1 },
   totalBox: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: c.brandTertiary, borderWidth: 2, borderColor: c.brandPrimary, padding: spacing.md },
+  rowSubtotal: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: c.brandTertiary, padding: spacing.sm },
   totalLabel: { fontSize: 11, fontWeight: "900", letterSpacing: 1, color: c.onBrandTertiary },
   totalVal: { fontSize: font.xl, fontWeight: "900", fontFamily: mono, color: c.onBrandTertiary },
   error: { backgroundColor: c.error, color: c.onError, padding: spacing.md, fontWeight: "700" },
