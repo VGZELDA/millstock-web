@@ -94,6 +94,13 @@ function ProfileScreen() {
       </View>
       </>}
 
+      {can("opening_import") && !can("view_stock") && (
+        <Pressable accessibilityRole="button" onPress={() => router.push("/import-stock")} style={styles.outline}>
+          <MaterialDesignIcons name="file-import-outline" size={20} color={colors.onSurface} />
+          <Text style={styles.outlineText}>IMPORT OPENING STOCK</Text>
+        </Pressable>
+      )}
+
       {(user?.auth === "phone" || user?.auth === "email") && (
         <Pressable testID="change-password-button" onPress={() => router.push("/change-password")} style={({ pressed }) => [styles.outline, pressed && { opacity: 0.8 }]}>
           <MaterialDesignIcons name="lock-outline" size={20} color={colors.onSurface} />

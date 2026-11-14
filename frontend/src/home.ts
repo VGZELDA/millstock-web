@@ -4,7 +4,7 @@ const has = (u: User, p: string) => u.role === "admin" || u.perms.includes(p);
 
 export const canSeeStockTab = (u: User) => has(u, "view_stock");
 export const canSeeAddTab = (u: User) =>
-  ["production", "purchase", "sale", "products_edit", "opening_import"].some((p) => has(u, p));
+  ["production", "purchase", "sale", "products_edit"].some((p) => has(u, p));
 
 export function homeRoute(u: User | null) {
   if (!u) return "/login" as const;

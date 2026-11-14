@@ -114,6 +114,30 @@ test('bulk entries retain their own notes through duplicate review and support o
   });
 });
 
+test('category entries use the batch date and type, preserve notes, and review duplicates', async () => {
+  const date = '2026-11-09';
+  const before = await api('GET', '/stock/summary');
+  const body = { type: 'production', date, rows: [
+    { category: 'end_cutting', weight_mt: 2, note: 'Offcuts' },
+    { category: 'under_over', weight_mt: 3 },
+    { category: 'miss_roll', weight_mt: 4 },
+    { size: '1820x8', grade: 'CATEGORYTEST', weight_mt: 5 },
+  ] };
+  await assert.rejects(api('POST', '/entries/bulk', { ...body, rows: [...body.rows, { category: 'main', weight_mt: 1 }] }), /Invalid category total/);
+  assert.deepEqual(await api('GET', '/stock/summary'), before);
+  assert.equal((await api('POST', '/entries/bulk', body)).count, 4);
+  assert.equal((await api('POST', '/entries/bulk', body)).review.duplicates.length, 4);
+  assert.equal((await api('POST', '/entries/bulk', { type: 'sale', date, rows: [{ category: 'end_cutting', weight_mt: 1 }] })).count, 1);
+  assert.equal((await api('POST', '/entries/bulk', { type: 'purchase', date, rows: [{ category: 'miss_roll', weight_mt: 1 }] })).count, 1);
+  const after = await api('GET', '/stock/summary');
+  assert.deepEqual(after.totals, {
+    main: before.totals.main + 5, end_cutting: before.totals.end_cutting + 1,
+    under_over: before.totals.under_over + 3, miss_roll: before.totals.miss_roll + 5,
+  });
+  const history = await api('GET', '/transactions', {}, { category: 'end_cutting', date_from: date, date_to: date });
+  assert.equal(history.find((entry: { type: string }) => entry.type === 'production').note, 'Offcuts');
+});
+
 test('migration reruns retain stock/history and normalization helpers are not exposed to browser roles',async()=>{
   const before=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
   await db.exec(await readFile(new URL('../../supabase/migrations/009_consistent_size_matching.sql',import.meta.url),'utf8'));

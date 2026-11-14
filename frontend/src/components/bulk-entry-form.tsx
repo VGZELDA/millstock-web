@@ -18,17 +18,25 @@ import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type EntryType = "production" | "purchase" | "sale";
 type Row = { key: number; item: StockItem | null; size: string; grade: string; weight: string; note: string; fromScan?: boolean };
+const ENTRY_CATEGORIES = ["end_cutting", "under_over", "miss_roll"] as const;
+type EntryCategory = typeof ENTRY_CATEGORIES[number];
+type CategoryInput = { weight?: string; note?: string };
 
-const today = () => {
+export const todayEntryDate = () => {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return toDMY(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
 };
 const num = (s: string) => (s.trim() ? Number(s.trim().replace(",", ".")) : NaN);
 let nextKey = 1;
 const newRow = (): Row => ({ key: nextKey++, item: null, size: "", grade: "", weight: "", note: "" });
 const hasInput = (r: Row) => r.item || r.size.trim() || r.grade.trim() || r.weight.trim() || r.note.trim();
 
-export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embedded?: boolean; initialType?: string; onSaved?: () => void }) {
+export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDate }: {
+  embedded?: boolean;
+  initialType?: string;
+  onSaved?: () => void;
+  headerDate?: { value: string; onChangeText: (value: string) => void };
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -47,8 +55,11 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
   });
 
   const [type, setType] = useState<EntryType>(types.includes(initialType as EntryType) ? (initialType as EntryType) : (types[0] ?? "production"));
-  const [date, setDate] = useState(toDMY(today()));
+  const [localDate, setLocalDate] = useState(todayEntryDate);
+  const date = headerDate?.value ?? localDate;
+  const setDate = headerDate?.onChangeText ?? setLocalDate;
   const [rows, setRows] = useState<Row[]>(() => [newRow(), newRow(), newRow()]);
+  const [categoryInputs, setCategoryInputs] = useState<Partial<Record<EntryCategory, CategoryInput>>>({});
   const [focus, setFocus] = useState<{ key: number; field: "size" | "grade" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,7 +72,19 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
   // Only clear if focus is still on the field that blurred (moving size -> grade must not wipe the new focus).
   const blur = (key: number, field: "size" | "grade") =>
     setTimeout(() => setFocus((f) => (f && f.key === key && f.field === field ? null : f)), 400);
-  const total = rows.reduce((s, r) => s + (num(r.weight) > 0 ? num(r.weight) : 0), 0);
+  const categoryRows = ENTRY_CATEGORIES.map((category) => ({
+    category,
+    weight: categoryInputs[category]?.weight?.trim() ?? "",
+    note: categoryInputs[category]?.note?.trim() ?? "",
+  })).filter((row) => row.weight || row.note);
+  const updateCategory = (category: EntryCategory, patch: CategoryInput) => {
+    setError(null);
+    setCategoryInputs((previous) => ({ ...previous, [category]: { ...previous[category], ...patch } }));
+  };
+  const total = [...rows, ...categoryRows].reduce((sum, row) => {
+    const weight = num(row.weight);
+    return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
+  }, 0);
 
   const applyExtracted = (d: Extracted) => {
     setError(null);
@@ -121,23 +144,30 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
     const isoDate = fromDMY(date);
     if (!isoDate) return setError("Date must be DD-MM-YYYY (e.g. 27-10-2026).");
     const used = rows.filter(hasInput);
-    if (!used.length) return setError("Add at least one row.");
+    if (!used.length && !categoryRows.length) return setError("Add at least one row or category weight.");
     for (const [i, r] of rows.entries()) {
       if (!hasInput(r)) continue;
       if (!r.item && !parseSize(r.size)) return setError(`Row ${i + 1}: enter width x thickness, optionally x length (e.g. 1250x8x6000).`);
       if (!r.item && !r.grade.trim()) return setError(`Row ${i + 1}: enter grade.`);
-      if (!(num(r.weight) > 0)) return setError(`Row ${i + 1}: enter weight in MT.`);
+      if (!Number.isFinite(num(r.weight)) || !(num(r.weight) > 0)) return setError(`Row ${i + 1}: enter weight in MT.`);
+    }
+    for (const row of categoryRows) {
+      const weight = num(row.weight);
+      if (!Number.isFinite(weight) || weight <= 0) return setError(`${CATEGORY_LABELS[row.category]}: enter weight in MT.`);
     }
     setSaving(true);
     try {
       const res = await duplicateEntry.save<{ count: number; total_mt: number; created_products: number; discarded: number }>("/entries/bulk", {
-          type,
-          date: isoDate,
-          rows: used.map((r) => ({
+        type,
+        date: isoDate,
+        rows: [
+          ...used.map((r) => ({
             ...(r.item ? { item_id: r.item.item_id } : { size: r.size, grade: r.grade }),
             weight_mt: num(r.weight),
             note: r.note.trim() || null,
           })),
+          ...categoryRows.map(({ category, weight, note }) => ({ category, weight_mt: num(weight), note: note || null })),
+        ],
       });
       if (!res) return;
       qc.invalidateQueries();
@@ -181,14 +211,15 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
             ] as { key: EntryType; label: string }[]
           ).filter((o) => types.includes(o.key))}
         />}
-        <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />
+        {!headerDate && <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />}
 
         <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS, OPTIONAL x LENGTH) AND GRADE, OR PICK FROM LIST</Text>
         <View style={styles.colHead}>
           <Text style={[styles.colText, { width: 16 }]}>#</Text>
           <Text style={[styles.colText, { flex: 1.3 }]}>SIZE</Text>
           <Text style={[styles.colText, { flex: 1 }]}>GRADE</Text>
-          <Text style={[styles.colText, { width: 72, textAlign: "right" }]}>MT</Text>
+          <Text style={[styles.colText, { width: 60 }]}>MT</Text>
+          <Text style={[styles.colText, { flex: 1.3 }]}>NOTE</Text>
           <View style={{ width: 32 }} />
         </View>
         {rows.map((r, idx) => {
@@ -242,6 +273,15 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
                   placeholder="0.000"
                   placeholderTextColor={colors.muted}
                   style={styles.weightInput}
+                />
+                <TextInput
+                  testID={`bulk-row-${idx}-note`}
+                  accessibilityLabel={`Row ${idx + 1} note (optional)`}
+                  value={r.note}
+                  onChangeText={(note) => update(r.key, { note })}
+                  placeholder="Optional"
+                  placeholderTextColor={colors.muted}
+                  style={styles.noteInput}
                 />
                 <Pressable
                   testID={`bulk-row-${idx}-remove`}
@@ -304,15 +344,6 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
                   </Text>
                 </View>
               ) : null}
-              <TextInput
-                testID={`bulk-row-${idx}-note`}
-                accessibilityLabel={`Row ${idx + 1} note (optional)`}
-                value={r.note}
-                onChangeText={(note) => update(r.key, { note })}
-                placeholder="Note (optional)"
-                placeholderTextColor={colors.muted}
-                style={styles.noteInput}
-              />
             </View>
           );
         })}
@@ -320,6 +351,34 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved }: { embe
           <MaterialDesignIcons name="plus" size={20} color={colors.onSurface} />
           <Text style={styles.addRowText}>ADD ROW</Text>
         </Pressable>
+
+        <View style={styles.categorySection}>
+          <Text style={styles.th}>CATEGORY WEIGHTS (NO SIZE OR GRADE)</Text>
+          {ENTRY_CATEGORIES.map((category) => (
+            <View key={category} style={styles.lineTop}>
+              <Text style={styles.categoryLabel}>{CATEGORY_LABELS[category]}</Text>
+              <TextInput
+                testID={`bulk-category-${category}-weight`}
+                accessibilityLabel={`${CATEGORY_LABELS[category]} weight (MT)`}
+                value={categoryInputs[category]?.weight ?? ""}
+                onChangeText={(weight) => updateCategory(category, { weight })}
+                keyboardType="decimal-pad"
+                placeholder="MT"
+                placeholderTextColor={colors.muted}
+                style={styles.weightInput}
+              />
+              <TextInput
+                testID={`bulk-category-${category}-note`}
+                accessibilityLabel={`${CATEGORY_LABELS[category]} note (optional)`}
+                value={categoryInputs[category]?.note ?? ""}
+                onChangeText={(note) => updateCategory(category, { note })}
+                placeholder="Note (optional)"
+                placeholderTextColor={colors.muted}
+                style={styles.noteInput}
+              />
+            </View>
+          ))}
+        </View>
 
         <View style={styles.totalBox}>
           <Text style={styles.totalLabel}>TOTAL {label}</Text>
@@ -350,7 +409,9 @@ const useStyles = makeStyles((c) => ({
   colHead: { flexDirection: "row", alignItems: "center", gap: spacing.xs, backgroundColor: c.surfaceInverse, paddingVertical: spacing.sm, marginBottom: -spacing.sm },
   colText: { color: c.onSurfaceInverse, fontSize: 10, fontWeight: "900", letterSpacing: 0.5, textAlign: "center" },
   lineBottom: { flexDirection: "row", alignItems: "center", paddingLeft: 20 },
-  noteInput: { marginLeft: 20, minHeight: 44, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: spacing.sm, fontSize: font.base, color: c.onSurface },
+  noteInput: { flex: 1.3, minWidth: 0, height: 48, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: 6, fontSize: 13, color: c.onSurface },
+  categorySection: { gap: spacing.sm },
+  categoryLabel: { flex: 1, fontSize: font.sm, fontWeight: "800", color: c.onSurface },
   input: { minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: 13, fontFamily: mono, color: c.onSurface, backgroundColor: c.surface },
   dropLeft: { marginLeft: 20, width: "62%" },
   dropRight: { alignSelf: "flex-end", width: "62%", marginRight: 36 },
@@ -362,7 +423,7 @@ const useStyles = makeStyles((c) => ({
   optQty: { fontSize: 13, fontWeight: "900", color: c.onSurface, fontFamily: mono },
   status: { flex: 1, fontSize: 11, fontWeight: "900", letterSpacing: 0.5 },
   idx: { width: 16, textAlign: "center", fontFamily: mono, fontWeight: "800", color: c.muted },
-  weightInput: { width: 72, minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: font.base, fontFamily: mono, color: c.onSurface, textAlign: "right" },
+  weightInput: { width: 60, minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: 13, fontFamily: mono, color: c.onSurface, textAlign: "right" },
   removeBtn: { width: 32, height: 44, alignItems: "center", justifyContent: "center" },
   addRow: { height: 48, borderWidth: 2, borderStyle: "dashed", borderColor: c.onSurface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm },
   addRowText: { fontWeight: "900", color: c.onSurface, letterSpacing: 1 },
