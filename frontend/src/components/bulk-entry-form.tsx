@@ -7,7 +7,7 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboa
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fromDMY, toDMY, api, CATEGORY_LABELS, fmtMT, gradeKey, StockItem } from "@/src/api";
-import { PrimaryButton, Segmented } from "@/src/components/form";
+import { Field, PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { Extracted, PhotoScan } from "@/src/components/photo-scan";
 import { useToast } from "@/src/components/toast";
@@ -20,7 +20,11 @@ type EntryType = "production" | "purchase" | "sale";
 type Row = { key: number; item: StockItem | null; size: string; grade: string; weight: string; note: string; fromScan?: boolean };
 const ENTRY_CATEGORIES = ["end_cutting", "under_over", "miss_roll"] as const;
 type EntryCategory = typeof ENTRY_CATEGORIES[number];
-type CategoryInput = { weight?: string; note?: string };
+const CATEGORY_WEIGHT_LABELS: Record<EntryCategory, string> = {
+  end_cutting: "END CUTTING",
+  under_over: "UNDER/OVER",
+  miss_roll: "MISS ROLL",
+};
 
 export const todayEntryDate = () => {
   const d = new Date();
@@ -59,7 +63,7 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
   const date = headerDate?.value ?? localDate;
   const setDate = headerDate?.onChangeText ?? setLocalDate;
   const [rows, setRows] = useState<Row[]>(() => [newRow(), newRow(), newRow()]);
-  const [categoryInputs, setCategoryInputs] = useState<Partial<Record<EntryCategory, CategoryInput>>>({});
+  const [categoryWeights, setCategoryWeights] = useState<Partial<Record<EntryCategory, string>>>({});
   const [focus, setFocus] = useState<{ key: number; field: "size" | "grade" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -74,12 +78,11 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
     setTimeout(() => setFocus((f) => (f && f.key === key && f.field === field ? null : f)), 400);
   const categoryRows = ENTRY_CATEGORIES.map((category) => ({
     category,
-    weight: categoryInputs[category]?.weight?.trim() ?? "",
-    note: categoryInputs[category]?.note?.trim() ?? "",
-  })).filter((row) => row.weight || row.note);
-  const updateCategory = (category: EntryCategory, patch: CategoryInput) => {
+    weight: categoryWeights[category]?.trim() ?? "",
+  })).filter((row) => row.weight);
+  const updateCategoryWeight = (category: EntryCategory, weight: string) => {
     setError(null);
-    setCategoryInputs((previous) => ({ ...previous, [category]: { ...previous[category], ...patch } }));
+    setCategoryWeights((previous) => ({ ...previous, [category]: weight }));
   };
   const total = [...rows, ...categoryRows].reduce((sum, row) => {
     const weight = num(row.weight);
@@ -166,7 +169,7 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
             weight_mt: num(r.weight),
             note: r.note.trim() || null,
           })),
-          ...categoryRows.map(({ category, weight, note }) => ({ category, weight_mt: num(weight), note: note || null })),
+          ...categoryRows.map(({ category, weight }) => ({ category, weight_mt: num(weight) })),
         ],
       });
       if (!res) return;
@@ -211,6 +214,21 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
             ] as { key: EntryType; label: string }[]
           ).filter((o) => types.includes(o.key))}
         />}
+        <View style={styles.categoryWeightsRow}>
+          {ENTRY_CATEGORIES.map((category) => (
+            <Field
+              key={category}
+              label={CATEGORY_WEIGHT_LABELS[category]}
+              testID={`bulk-category-${category}-weight`}
+              accessibilityLabel={`${CATEGORY_LABELS[category]} weight (MT)`}
+              value={categoryWeights[category] ?? ""}
+              onChangeText={(weight) => updateCategoryWeight(category, weight)}
+              keyboardType="decimal-pad"
+              placeholder="MT"
+              style={styles.categoryWeightInput}
+            />
+          ))}
+        </View>
         {!headerDate && <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />}
 
         <Text style={styles.th}>TYPE SIZE (WIDTH x THICKNESS, OPTIONAL x LENGTH) AND GRADE, OR PICK FROM LIST</Text>
@@ -352,34 +370,6 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
           <Text style={styles.addRowText}>ADD ROW</Text>
         </Pressable>
 
-        <View style={styles.categorySection}>
-          <Text style={styles.th}>CATEGORY WEIGHTS (NO SIZE OR GRADE)</Text>
-          {ENTRY_CATEGORIES.map((category) => (
-            <View key={category} style={styles.lineTop}>
-              <Text style={styles.categoryLabel}>{CATEGORY_LABELS[category]}</Text>
-              <TextInput
-                testID={`bulk-category-${category}-weight`}
-                accessibilityLabel={`${CATEGORY_LABELS[category]} weight (MT)`}
-                value={categoryInputs[category]?.weight ?? ""}
-                onChangeText={(weight) => updateCategory(category, { weight })}
-                keyboardType="decimal-pad"
-                placeholder="MT"
-                placeholderTextColor={colors.muted}
-                style={styles.weightInput}
-              />
-              <TextInput
-                testID={`bulk-category-${category}-note`}
-                accessibilityLabel={`${CATEGORY_LABELS[category]} note (optional)`}
-                value={categoryInputs[category]?.note ?? ""}
-                onChangeText={(note) => updateCategory(category, { note })}
-                placeholder="Note (optional)"
-                placeholderTextColor={colors.muted}
-                style={styles.noteInput}
-              />
-            </View>
-          ))}
-        </View>
-
         <View style={styles.totalBox}>
           <Text style={styles.totalLabel}>TOTAL {label}</Text>
           <Text style={styles.totalVal} testID="bulk-total">{fmtMT(total)} MT</Text>
@@ -410,8 +400,8 @@ const useStyles = makeStyles((c) => ({
   colText: { color: c.onSurfaceInverse, fontSize: 10, fontWeight: "900", letterSpacing: 0.5, textAlign: "center" },
   lineBottom: { flexDirection: "row", alignItems: "center", paddingLeft: 20 },
   noteInput: { flex: 1.3, minWidth: 0, height: 48, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: 6, fontSize: 13, color: c.onSurface },
-  categorySection: { gap: spacing.sm },
-  categoryLabel: { flex: 1, fontSize: font.sm, fontWeight: "800", color: c.onSurface },
+  categoryWeightsRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
+  categoryWeightInput: { minWidth: 0, paddingHorizontal: spacing.sm },
   input: { minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: 13, fontFamily: mono, color: c.onSurface, backgroundColor: c.surface },
   dropLeft: { marginLeft: 20, width: "62%" },
   dropRight: { alignSelf: "flex-end", width: "62%", marginRight: 36 },
