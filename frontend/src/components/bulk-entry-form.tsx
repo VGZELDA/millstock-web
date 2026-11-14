@@ -93,6 +93,8 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
     const weight = num(row.weight);
     return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
   }, 0);
+  const furnaceLoss = num(categoryWeights.furnace_loss ?? "");
+  const rawMaterialConsumed = total + (Number.isFinite(furnaceLoss) ? furnaceLoss : 0);
 
   const applyExtracted = (d: Extracted) => {
     setError(null);
@@ -386,6 +388,12 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
           <Text style={styles.totalLabel}>TOTAL {label}</Text>
           <Text style={styles.totalVal} testID="bulk-total">{fmtMT(total)} MT</Text>
         </View>
+        {type === "production" && (
+          <View style={styles.totalBox}>
+            <Text style={[styles.totalLabel, styles.rawMaterialLabel]}>TOTAL RAW MATERIAL CONSUMED</Text>
+            <Text style={styles.totalVal} testID="bulk-raw-material-total">{fmtMT(rawMaterialConsumed)} MT</Text>
+          </View>
+        )}
       </KeyboardAwareScrollView>
 
       <KeyboardStickyView offset={{ opened: insets.bottom }}>
@@ -433,6 +441,7 @@ const useStyles = makeStyles((c) => ({
   totalBox: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: c.brandTertiary, borderWidth: 2, borderColor: c.brandPrimary, padding: spacing.md },
   rowSubtotal: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: c.brandTertiary, padding: spacing.sm },
   totalLabel: { fontSize: 11, fontWeight: "900", letterSpacing: 1, color: c.onBrandTertiary },
+  rawMaterialLabel: { flexShrink: 1, marginRight: spacing.sm },
   totalVal: { fontSize: font.xl, fontWeight: "900", fontFamily: mono, color: c.onBrandTertiary },
   error: { backgroundColor: c.error, color: c.onError, padding: spacing.md, fontWeight: "700" },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: c.onSurface },
