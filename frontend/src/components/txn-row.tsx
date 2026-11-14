@@ -19,12 +19,15 @@ export function TxnRow({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const furnaceLoss = t.item_id === "furnace_loss_report";
   const meta = {
     production: { label: "PRODUCTION", sign: "+", color: colors.success },
     purchase: { label: "PURCHASE", sign: "+", color: colors.info },
     opening: { label: "OPENING", sign: t.weight_mt >= 0 ? "+" : "", color: colors.warning },
     sale: { label: "SALE", sign: "−", color: colors.error },
-    weight_loss: { label: "WEIGHT LOSS", sign: t.weight_mt < 0 ? "+" : "−", color: t.weight_mt < 0 ? colors.success : colors.error },
+    weight_loss: furnaceLoss
+      ? { label: "FURNACE LOSS", sign: "", color: colors.warning }
+      : { label: "WEIGHT LOSS", sign: t.weight_mt < 0 ? "+" : "−", color: t.weight_mt < 0 ? colors.success : colors.error },
     transfer: { label: "TRANSFER", sign: "→", color: colors.brandPrimary },
   }[t.type];
 
@@ -42,13 +45,13 @@ export function TxnRow({
               <Text style={[styles.type, { color: meta.color }]}>{meta.label}</Text>
               <Text style={styles.date}>{toDMY(t.date)}</Text>
             </View>
-            {showItem && (
+            {showItem && !furnaceLoss && (
               <Text style={styles.item}>
                 {t.size_label} · {t.grade}
               </Text>
             )}
             <Text style={styles.sub}>
-              {CATEGORY_LABELS[t.category]}
+              {furnaceLoss ? "Production report" : CATEGORY_LABELS[t.category]}
               {t.to_category ? ` → ${CATEGORY_LABELS[t.to_category]}` : ""}
               {t.note ? ` · ${t.note}` : ""} · {t.user_name}
             </Text>
@@ -56,9 +59,9 @@ export function TxnRow({
           <View style={styles.right}>
             <Text style={[styles.weight, { color: meta.color }]}>
               {meta.sign}
-              {fmtMT(t.type === "weight_loss" ? Math.abs(t.weight_mt) : t.weight_mt)}
+              {fmtMT(t.type === "weight_loss" && !furnaceLoss ? Math.abs(t.weight_mt) : t.weight_mt)}
             </Text>
-            <Text style={styles.bal}>BAL {fmtMT(t.balance_after)}</Text>
+            {!furnaceLoss && <Text style={styles.bal}>BAL {fmtMT(t.balance_after)}</Text>}
           </View>
         </Pressable>
         {(onEdit || onDelete) && (

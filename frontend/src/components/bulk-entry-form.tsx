@@ -18,11 +18,11 @@ import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
 
 type EntryType = "production" | "purchase" | "sale";
 type Row = { key: number; item: StockItem | null; size: string; grade: string; weight: string; note: string; fromScan?: boolean };
-const ENTRY_CATEGORIES = ["end_cutting", "under_over", "miss_roll"] as const;
+const ENTRY_CATEGORIES = ["furnace_loss", "end_cutting", "miss_roll"] as const;
 type EntryCategory = typeof ENTRY_CATEGORIES[number];
 const CATEGORY_WEIGHT_LABELS: Record<EntryCategory, string> = {
   end_cutting: "END CUTTING",
-  under_over: "UNDER/OVER",
+  furnace_loss: "WEIGHT LOSS",
   miss_roll: "MISS ROLL",
 };
 
@@ -76,7 +76,8 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
   // Only clear if focus is still on the field that blurred (moving size -> grade must not wipe the new focus).
   const blur = (key: number, field: "size" | "grade") =>
     setTimeout(() => setFocus((f) => (f && f.key === key && f.field === field ? null : f)), 400);
-  const categoryRows = ENTRY_CATEGORIES.map((category) => ({
+  const visibleCategories = ENTRY_CATEGORIES.filter((category) => category !== "furnace_loss" || type === "production");
+  const categoryRows = visibleCategories.map((category) => ({
     category,
     weight: categoryWeights[category]?.trim() ?? "",
   })).filter((row) => row.weight);
@@ -88,7 +89,7 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
     const weight = num(row.weight);
     return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
   }, 0);
-  const total = rowTotal + categoryRows.reduce((sum, row) => {
+  const total = rowTotal + categoryRows.filter((row) => row.category !== "furnace_loss").reduce((sum, row) => {
     const weight = num(row.weight);
     return sum + (Number.isFinite(weight) && weight > 0 ? weight : 0);
   }, 0);
@@ -160,11 +161,13 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
     }
     for (const row of categoryRows) {
       const weight = num(row.weight);
-      if (!Number.isFinite(weight) || weight <= 0) return setError(`${CATEGORY_LABELS[row.category]}: enter weight in MT.`);
+      if (!Number.isFinite(weight) || (row.category === "furnace_loss" ? weight === 0 : weight <= 0)) {
+        return setError(`${CATEGORY_WEIGHT_LABELS[row.category]}: enter a valid weight in MT.`);
+      }
     }
     setSaving(true);
     try {
-      const res = await duplicateEntry.save<{ count: number; total_mt: number; created_products: number; discarded: number }>("/entries/bulk", {
+      const res = await duplicateEntry.save<{ count: number; total_mt: number; furnace_loss_mt?: number; created_products: number; discarded: number }>("/entries/bulk", {
         type,
         date: isoDate,
         rows: [
@@ -179,7 +182,8 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
       if (!res) return;
       qc.invalidateQueries();
       toast(
-        (res.count === 0 ? "All duplicate entries discarded; nothing saved" : `${res.count} ${type} entries saved · ${fmtMT(res.total_mt)} MT`) +
+        (res.count === 0 ? "All duplicate entries discarded; nothing saved" : `${res.count} entries saved · ${fmtMT(res.total_mt)} MT ${type}`) +
+          (res.furnace_loss_mt ? ` · ${fmtMT(res.furnace_loss_mt)} MT furnace loss` : "") +
           (res.discarded && res.count > 0 ? ` · ${res.discarded} duplicates discarded` : "") +
           (res.created_products ? ` · ${res.created_products} new product${res.created_products > 1 ? "s" : ""}` : ""),
       );
@@ -219,20 +223,21 @@ export function BulkEntryForm({ embedded = false, initialType, onSaved, headerDa
           ).filter((o) => types.includes(o.key))}
         />}
         <View style={styles.categoryWeightsRow}>
-          {ENTRY_CATEGORIES.map((category) => (
+          {visibleCategories.map((category) => (
             <Field
               key={category}
               label={CATEGORY_WEIGHT_LABELS[category]}
               testID={`bulk-category-${category}-weight`}
-              accessibilityLabel={`${CATEGORY_LABELS[category]} weight (MT)`}
+              accessibilityLabel={`${CATEGORY_WEIGHT_LABELS[category]} (MT)`}
               value={categoryWeights[category] ?? ""}
               onChangeText={(weight) => updateCategoryWeight(category, weight)}
-              keyboardType="decimal-pad"
+              keyboardType={category === "furnace_loss" ? "default" : "decimal-pad"}
               placeholder="MT"
               style={styles.categoryWeightInput}
             />
           ))}
         </View>
+        {type === "production" && <Text style={styles.furnaceHint}>Furnace loss is recorded in History for reporting only.</Text>}
         {!headerDate && <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="bulk-input-date" />}
 
         <View style={styles.colHead}>
@@ -409,6 +414,7 @@ const useStyles = makeStyles((c) => ({
   noteInput: { flex: 1.3, minWidth: 0, height: 48, borderWidth: 1, borderColor: c.borderStrong, paddingHorizontal: 6, fontSize: 13, color: c.onSurface },
   categoryWeightsRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   categoryWeightInput: { minWidth: 0, paddingHorizontal: spacing.sm },
+  furnaceHint: { color: c.muted, fontSize: font.sm },
   input: { minWidth: 0, height: 48, borderWidth: 2, borderColor: c.onSurface, paddingHorizontal: 6, fontSize: 13, fontFamily: mono, color: c.onSurface, backgroundColor: c.surface },
   dropLeft: { marginLeft: 20, width: "62%" },
   dropRight: { alignSelf: "flex-end", width: "62%", marginRight: 36 },

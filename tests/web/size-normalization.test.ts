@@ -138,6 +138,31 @@ test('category entries use the batch date and type, preserve notes, and review d
   assert.equal(history.find((entry: { type: string }) => entry.type === 'production').note, 'Offcuts');
 });
 
+test('furnace loss is dated production reporting and never changes stock, including edits and deletion', async () => {
+  const date = '2026-11-08';
+  const before = await api('GET', '/stock/summary');
+  const row = { category: 'furnace_loss', weight_mt: 2 };
+  const body = { type: 'production', date, rows: [row] };
+  await assert.rejects(api('POST', '/entries/bulk', { ...body, type: 'sale' }), /only for Production/);
+  await assert.rejects(api('POST', '/entries/bulk', { ...body, rows: [{ ...row, weight_mt: 0 }] }), /non-zero/);
+  const result = await api('POST', '/entries/bulk', body);
+  assert.equal(result.count, 1);
+  assert.equal(result.total_mt, 0);
+  assert.equal(result.furnace_loss_mt, 2);
+  assert.equal((await api('POST', '/entries/bulk', body)).review.duplicates[0].size_label, 'Furnace loss');
+  const [entry] = await api('GET', '/transactions', {}, { type: 'furnace_loss', date_from: date, date_to: date });
+  assert.equal(entry.weight_mt, 2);
+  assert.equal(entry.item_id, 'furnace_loss_report');
+  const summary = await api('GET', '/transactions/summary', {}, { date_from: date, date_to: date });
+  assert.equal(summary.furnace_loss.total_mt, 2);
+  assert.equal(summary.weight_loss.total_mt, 0);
+  assert.deepEqual(await api('GET', '/stock/summary'), before);
+  await api('PUT', `/transactions/${entry.txn_id}`, { weight_mt: -1 });
+  assert.equal((await api('GET', `/transactions/${entry.txn_id}`)).weight_mt, -1);
+  await api('DELETE', `/transactions/${entry.txn_id}`);
+  assert.deepEqual(await api('GET', '/stock/summary'), before);
+});
+
 test('migration reruns retain stock/history and normalization helpers are not exposed to browser roles',async()=>{
   const before=await db.query("select (select jsonb_agg(to_jsonb(s) order by item_id) from stock_items s) stock,(select jsonb_agg(to_jsonb(t) order by txn_id) from transactions t) history");
   await db.exec(await readFile(new URL('../../supabase/migrations/009_consistent_size_matching.sql',import.meta.url),'utf8'));

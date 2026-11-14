@@ -54,6 +54,7 @@ function AmendTxn() {
   };
 
   const t = q.data;
+  const furnaceLoss = t?.item_id === "furnace_loss_report";
   const adjusting = weightMode === "adjust";
   const allowNeg = t?.type === "transfer" || t?.type === "opening" || t?.type === "weight_loss";
   const enteredAdjustment = num(adjustment);
@@ -73,7 +74,7 @@ function AmendTxn() {
     try {
       const weightChange = adjusting ? { weight_delta_mt: enteredAdjustment } : { weight_mt: w };
       await api(`/transactions/${id}`, { method: "PUT", body: { ...weightChange, date: isoDate, note: note || null } });
-      done("Entry amended, stock adjusted");
+      done(furnaceLoss ? "Furnace loss amended" : "Entry amended, stock adjusted");
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -85,7 +86,7 @@ function AmendTxn() {
     try {
       await api(`/transactions/${id}`, { method: "DELETE" });
       setConfirm(false);
-      done("Entry deleted, stock reversed");
+      done(furnaceLoss ? "Furnace loss deleted" : "Entry deleted, stock reversed");
     } catch (e: any) {
       setConfirm(false);
       toast(e.message, "error");
@@ -108,12 +109,12 @@ function AmendTxn() {
         <>
           <KeyboardAwareScrollView bottomOffset={96} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
             <View style={styles.info}>
-              <Text style={styles.infoType}>{TYPE_LABEL[t.type]}</Text>
+              <Text style={styles.infoType}>{furnaceLoss ? "FURNACE LOSS" : TYPE_LABEL[t.type]}</Text>
               <Text style={styles.infoItem}>
                 {t.size_label} · {t.grade}
               </Text>
               <Text style={styles.muted}>
-                {CATEGORY_LABELS[t.category]}
+                {furnaceLoss ? "Production report" : CATEGORY_LABELS[t.category]}
                 {t.to_category ? ` → ${CATEGORY_LABELS[t.to_category]}` : ""} · by {t.user_name}
               </Text>
             </View>
@@ -140,7 +141,7 @@ function AmendTxn() {
             )}
             <DateField label="DATE (DD-MM-YYYY)" value={date} onChangeText={setDate} testID="amend-input-date" />
             <Field label="NOTE (OPTIONAL)" value={note} onChangeText={setNote} testID="amend-input-note" style={{ fontFamily: undefined, fontSize: font.base }} />
-            <Text style={styles.muted}>Stock is adjusted automatically by the difference (original {fmtMT(t.weight_mt)} MT).</Text>
+            <Text style={styles.muted}>{furnaceLoss ? "This entry is for production reporting." : `Stock is adjusted automatically by the difference (original ${fmtMT(t.weight_mt)} MT).`}</Text>
             {error && <Text style={styles.error} testID="amend-error">{error}</Text>}
           </KeyboardAwareScrollView>
           <KeyboardStickyView offset={{ opened: insets.bottom }}>
@@ -160,7 +161,7 @@ function AmendTxn() {
         <Pressable style={styles.backdrop} onPress={() => setConfirm(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} testID="amend-delete-sheet">
             <Text style={styles.sheetTitle}>DELETE ENTRY?</Text>
-            <Text style={styles.muted}>Its effect on stock will be reversed.</Text>
+            <Text style={styles.muted}>{furnaceLoss ? "This removes the furnace loss from History." : "Its effect on stock will be reversed."}</Text>
             <View style={styles.sheetRow}>
               <Pressable testID="amend-delete-cancel" onPress={() => setConfirm(false)} style={[styles.sheetBtn, styles.outlineBtn]}>
                 <Text style={styles.outlineBtnText}>CANCEL</Text>
