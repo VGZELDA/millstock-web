@@ -37,6 +37,7 @@ function StockScreen() {
   const [category, setCategory] = useState<Category>("main");
   const [grade, setGrade] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [showZeroStock, setShowZeroStock] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const toast = useToast();
@@ -71,11 +72,11 @@ function StockScreen() {
   // Keep the active filter visible even if the search now matches other grades.
   const gradeButtons = grade ? [grade, ...suggestedGrades.filter(g => g !== grade)] : suggestedGrades;
   const params = new URLSearchParams({ category, ...(grade ? { grade } : {}), ...(q ? { q } : {}) }).toString();
-  // Zero-balance items are hidden from the list (negatives still show).
+  // Keep the default stock view focused on items with a balance.
   const stock = useQuery({
     queryKey: ["stock", category, grade, q],
     queryFn: () => api<StockItem[]>(`/stock?${params}`),
-    select: (d) => d.filter((i) => Math.round(i.weight_mt * 1000) !== 0),
+    select: (d) => showZeroStock ? d : d.filter((i) => Math.round(i.weight_mt * 1000) !== 0),
   });
 
   const refresh = () => {
@@ -214,7 +215,7 @@ function StockScreen() {
             testID="stock-search-input"
             value={q}
             onChangeText={(v) => { setQ(v); exitSelect(); }}
-            placeholder="Search size or grade (e.g. 1500x10)"
+            placeholder="Search size or grade"
             placeholderTextColor={colors.muted}
             style={styles.searchInput}
             autoCapitalize="none"
@@ -224,6 +225,16 @@ function StockScreen() {
               <MaterialDesignIcons name="close" size={18} color={colors.muted} />
             </Pressable>
           ) : null}
+          <Pressable
+            testID="show-zero-stock-button"
+            accessibilityRole="checkbox"
+            accessibilityLabel="Show zero stock"
+            accessibilityState={{ checked: showZeroStock }}
+            onPress={() => { setShowZeroStock((previous) => !previous); exitSelect(); }}
+            style={[styles.chip, showZeroStock && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, showZeroStock && styles.chipTextActive]}>SHOW ZERO</Text>
+          </Pressable>
         </View>
         <ScrollView
           key={gradeSearch}
@@ -297,7 +308,7 @@ function StockScreen() {
               <MaterialDesignIcons name="clipboard-text-outline" size={56} color={colors.borderStrong} />
               <Text style={styles.emptyTitle}>No stock records found</Text>
               <Text style={styles.emptyText}>
-                {category === "main" ? "Add a product size & grade to start." : "Leftovers transferred after sales appear here."}
+                {!showZeroStock ? "Turn on Show Zero to include items with no balance." : "Try another category or clear the search and grade filters."}
               </Text>
             </View>
           }
