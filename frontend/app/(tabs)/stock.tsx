@@ -76,7 +76,14 @@ function StockScreen() {
   const stock = useQuery({
     queryKey: ["stock", category, grade, q],
     queryFn: () => api<StockItem[]>(`/stock?${params}`),
-    select: (d) => showZeroStock ? d : d.filter((i) => Math.round(i.weight_mt * 1000) !== 0),
+    select: (items) => {
+      const visible = showZeroStock ? items : items.filter((item) => Math.round(item.weight_mt * 1000) !== 0);
+      const searchingByGrade = gradeSearch && visible.some((item) => gradeKey(item.grade).includes(gradeSearch));
+      if (!grade && !searchingByGrade) return visible;
+      return [...visible].sort((a, b) =>
+        a.width - b.width || a.thickness - b.thickness || (a.length ?? 0) - (b.length ?? 0),
+      );
+    },
   });
 
   const refresh = () => {
