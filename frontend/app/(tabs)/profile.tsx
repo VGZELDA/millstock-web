@@ -116,6 +116,16 @@ function ProfileScreen() {
         <MaterialDesignIcons name="logout" size={20} color={colors.onError} />
         <Text style={styles.logoutText}>SIGN OUT</Text>
       </Pressable>
+          <Text
+        style={{
+          textAlign: "center",
+          color: colors.muted,
+          fontSize: 11,
+          marginTop: spacing.lg,
+        }}
+      >
+        MILLSTOCK · DEPLOYMENT TEST
+      </Text>
     </ScrollView>
   );
 }
