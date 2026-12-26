@@ -17,7 +17,6 @@ export default function TabsLayout() {
   const can = useCan();
   const pathname = usePathname();
 
-  // Owner's permission changes take effect on the next screen change.
   useEffect(() => {
     refreshUser();
   }, [pathname, refreshUser]);
@@ -25,7 +24,9 @@ export default function TabsLayout() {
   const showAdd = !!user && canSeeAddTab(user);
   const showStock = !!user && canSeeStockTab(user);
   const showHistory = can("view_history");
-  const showReports = can("view_history");
+
+  // Historical stock reports require both permissions in the database.
+  const showReports = can("view_history") && can("view_stock");
 
   if (usesNativeTabs) {
     return (
