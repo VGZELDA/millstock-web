@@ -134,3 +134,31 @@ export function fromDMY(s: string): string | null {
   if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
+
+export type HistoricalStockRow = {
+  item_id: string;
+  width: number;
+  thickness: number;
+  length: number | null;
+  size_label: string;
+  grade: string;
+  category: Category;
+  opening_mt: number;
+  production_mt: number;
+  purchase_mt: number;
+  sale_mt: number;
+  transfer_net_mt: number;
+  weight_loss_mt: number;
+  closing_mt: number;
+  current_mt: number;
+};
+
+export type HistoricalStockReport = {
+  date_from: string;
+  date_to: string;
+  rows: HistoricalStockRow[];
+  ledger_reconciled: boolean;
+  unreconciled_item_count: number;
+  current_stock_mt: number;
+  ledger_note: string;
+};
