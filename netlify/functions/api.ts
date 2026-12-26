@@ -137,6 +137,32 @@ export default async function handler(request:Request,context?:PhotoDeploy) {
       const {error:clearError}=await db.from('rate_limits').delete().in('key',[`login:${loginKey}`,`password:${id}`]); check(clearError);
       return json({temp_password:temporary});
     }
+   
+if (path === "/stock/report" && request.method === "GET") {
+  const dateFrom = url.searchParams.get("date_from");
+  const dateTo = url.searchParams.get("date_to");
+
+  assert(dateFrom, "Select a starting date.");
+  assert(dateTo, "Select an ending date.");
+
+  const { data, error } = await db.rpc("ms_stock_report", {
+    p_user_id: identity.user.id,
+    p_session_id: sessionId,
+    p_date_from: dateFrom,
+    p_date_to: dateTo,
+  });
+
+  if (error?.code === "PGRST202") {
+    throw new HttpError(
+      503,
+      "Historical stock report setup is incomplete. Apply database migration 017."
+    );
+  }
+
+  check(error);
+  return json(data);
+}
+
     if(path==='/stock/export.xlsx' && request.method==='GET') {
       const items=await rpc('GET','/stock/export-data') as Stock[];
       const buffer=await stockExcel(items,timezone);
