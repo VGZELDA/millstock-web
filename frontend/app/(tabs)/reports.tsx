@@ -62,8 +62,10 @@ function htmlEscape(value: unknown) {
 function shiftDate(value: string, days: number) {
   const iso = fromDMY(value);
   if (!iso) return value;
+
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + days);
+
   return toDMY(
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
   );
@@ -144,9 +146,11 @@ function CalendarPicker({
 
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const monthName = new Date(year, month, 1).toLocaleString("en-IN", {
-    month: "long",
-  });
+
+  const monthName = new Date(year, month, 1).toLocaleString(
+    "en-IN",
+    { month: "long" }
+  );
 
   const selectedISO = fromDMY(value);
 
@@ -158,16 +162,32 @@ function CalendarPicker({
 
   const chooseDay = (day: number) => {
     const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
     if (iso < START_ISO) {
-      Alert.alert("Date not available", "Reporting starts from 27-10-2026.");
+      Alert.alert(
+        "Date not available",
+        "Reporting starts from 27-10-2026."
+      );
       return;
     }
+
     onSelect(toDMY(iso));
     onClose();
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      onShow={() => {
+        const currentISO = fromDMY(value) || isoToday();
+        const current = new Date(`${currentISO}T12:00:00`);
+        setMonth(current.getMonth());
+        setYear(current.getFullYear());
+      }}
+    >
       <View
         style={{
           flex: 1,
@@ -186,31 +206,80 @@ function CalendarPicker({
             alignSelf: "center",
           }}
         >
-          <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: "900", marginBottom: 14 }}>
+          <Text
+            style={{
+              color: colors.onSurface,
+              fontSize: 18,
+              fontWeight: "900",
+              marginBottom: 14,
+            }}
+          >
             SELECT DATE
           </Text>
 
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Pressable onPress={() => changeMonth(-1)} style={{ padding: 10 }}>
-              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>‹</Text>
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Pressable
+              onPress={() => changeMonth(-1)}
+              style={{ padding: 10 }}
+            >
+              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>
+                ‹
+              </Text>
             </Pressable>
-            <Text style={{ color: colors.onSurface, fontWeight: "800", fontSize: 16 }}>
+
+            <Text
+              style={{
+                color: colors.onSurface,
+                fontWeight: "800",
+                fontSize: 16,
+              }}
+            >
               {monthName} {year}
             </Text>
-            <Pressable onPress={() => changeMonth(1)} style={{ padding: 10 }}>
-              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>›</Text>
+
+            <Pressable
+              onPress={() => changeMonth(1)}
+              style={{ padding: 10 }}
+            >
+              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>
+                ›
+              </Text>
             </Pressable>
           </View>
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => (
-              <View key={d} style={{ width: "14.2857%", alignItems: "center", paddingVertical: 8 }}>
-                <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{d}</Text>
+              <View
+                key={d}
+                style={{
+                  width: "14.2857%",
+                  alignItems: "center",
+                  paddingVertical: 8,
+                }}
+              >
+                <Text
+                  style={{
+                    color: colors.muted,
+                    fontSize: 11,
+                    fontWeight: "800",
+                  }}
+                >
+                  {d}
+                </Text>
               </View>
             ))}
 
             {Array.from({ length: firstDay }, (_, i) => (
-              <View key={`blank-${i}`} style={{ width: "14.2857%", height: 42 }} />
+              <View
+                key={`blank-${i}`}
+                style={{ width: "14.2857%", height: 42 }}
+              />
             ))}
 
             {Array.from({ length: daysInMonth }, (_, i) => {
@@ -230,14 +299,20 @@ function CalendarPicker({
                     alignItems: "center",
                     justifyContent: "center",
                     borderRadius: 22,
-                    backgroundColor: selected ? colors.brandPrimary : "transparent",
+                    backgroundColor: selected
+                      ? colors.brandPrimary
+                      : "transparent",
                     opacity: disabled ? 0.3 : 1,
                   }}
                 >
-                  <Text style={{
-                    color: selected ? colors.onBrandPrimary : colors.onSurface,
-                    fontWeight: selected ? "900" : "600",
-                  }}>
+                  <Text
+                    style={{
+                      color: selected
+                        ? colors.onBrandPrimary
+                        : colors.onSurface,
+                      fontWeight: selected ? "900" : "600",
+                    }}
+                  >
                     {day}
                   </Text>
                 </Pressable>
@@ -247,9 +322,20 @@ function CalendarPicker({
 
           <Pressable
             onPress={onClose}
-            style={{ alignSelf: "flex-end", padding: 12, marginTop: 8 }}
+            style={{
+              alignSelf: "flex-end",
+              padding: 12,
+              marginTop: 8,
+            }}
           >
-            <Text style={{ color: colors.brandPrimary, fontWeight: "900" }}>CLOSE</Text>
+            <Text
+              style={{
+                color: colors.brandPrimary,
+                fontWeight: "900",
+              }}
+            >
+              CLOSE
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -257,7 +343,7 @@ function CalendarPicker({
   );
 }
 
-function ReportScreen() {
+export default function ReportScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -266,7 +352,8 @@ function ReportScreen() {
   const [appliedFrom, setAppliedFrom] = useState(START_ISO);
   const [appliedTo, setAppliedTo] = useState(isoToday());
   const [excelLoading, setExcelLoading] = useState(false);
-  const [calendarField, setCalendarField] = useState<"from" | "to" | null>(null);
+  const [calendarField, setCalendarField] =
+    useState<"from" | "to" | null>(null);
 
   const reportQuery = useQuery({
     queryKey: ["historical-stock-report", appliedFrom, appliedTo],
@@ -286,29 +373,36 @@ function ReportScreen() {
       under_over: 0,
       miss_roll: 0,
     };
+
     for (const row of rows) {
       result[row.category] += Number(row.closing_mt || 0);
     }
+
     return result;
   }, [rows]);
 
-  const grandTotal = categories.reduce((sum, c) => sum + totals[c], 0);
+  const grandTotal = categories.reduce(
+    (sum, c) => sum + totals[c],
+    0
+  );
 
   const sizeSummary = useMemo(
-    () => aggregateRows(
-      rows,
-      r => `${r.category}||${r.size_label}`,
-      r => r.size_label
-    ),
+    () =>
+      aggregateRows(
+        rows,
+        r => `${r.category}||${r.size_label}`,
+        r => r.size_label
+      ),
     [rows]
   );
 
   const gradeSummary = useMemo(
-    () => aggregateRows(
-      rows,
-      r => `${r.category}||${r.grade.trim().toUpperCase()}`,
-      r => r.grade
-    ),
+    () =>
+      aggregateRows(
+        rows,
+        r => `${r.category}||${r.grade.trim().toUpperCase()}`,
+        r => r.grade
+      ),
     [rows]
   );
 
@@ -325,7 +419,10 @@ function ReportScreen() {
     }
 
     if (startISO < START_ISO) {
-      Alert.alert("Date not available", "MILLSTOCK reporting starts from 27-10-2026.");
+      Alert.alert(
+        "Date not available",
+        "MILLSTOCK reporting starts from 27-10-2026."
+      );
       return;
     }
 
@@ -352,22 +449,30 @@ function ReportScreen() {
   };
 
   const changeDate = (field: "from" | "to", days: number) => {
-    if (field === "from") setFrom(shiftDate(from, days));
-    else setTo(shiftDate(to, days));
+    if (field === "from") {
+      setFrom(shiftDate(from, days));
+    } else {
+      setTo(shiftDate(to, days));
+    }
   };
 
   const exportExcel = async () => {
     if (!report || excelLoading) return;
+
     setExcelLoading(true);
 
     try {
-      const uri = `${API_BASE}/stock/report.xlsx?date_from=${appliedFrom}&date_to=${appliedTo}`;
+      const uri =
+        `${API_BASE}/stock/report.xlsx?date_from=${appliedFrom}&date_to=${appliedTo}`;
+
       const headers: Record<string, string> = {};
       const token = getApiToken();
+
       if (token) headers.Authorization = `Bearer ${token}`;
 
       if (Platform.OS === "web") {
         const response = await fetch(uri, { headers });
+
         if (!response.ok) {
           let message = `Excel download failed (${response.status})`;
           try {
@@ -380,11 +485,15 @@ function ReportScreen() {
         const blob = await response.blob();
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
+
         link.href = objectUrl;
-        link.download = `MILLSTOCK_Historical_Report_${appliedFrom}_to_${appliedTo}.xlsx`;
+        link.download =
+          `MILLSTOCK_Historical_Report_${appliedFrom}_to_${appliedTo}.xlsx`;
+
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+
         setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       } else {
         const result = await FileSystem.downloadAsync(
@@ -392,9 +501,11 @@ function ReportScreen() {
           `${FileSystem.cacheDirectory}MILLSTOCK_Historical_Report.xlsx`,
           { headers }
         );
+
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(result.uri, {
-            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             dialogTitle: "Share MILLSTOCK Excel Report",
           });
         } else {
@@ -402,13 +513,19 @@ function ReportScreen() {
         }
       }
     } catch (error: any) {
-      Alert.alert("Excel export failed", error?.message || "Please try again.");
+      Alert.alert(
+        "Excel export failed",
+        error?.message || "Please try again."
+      );
     } finally {
       setExcelLoading(false);
     }
   };
 
-  const makeSummaryTable = (title: string, data: SummaryRow[]) => {
+  const makeSummaryTable = (
+    title: string,
+    data: SummaryRow[]
+  ) => {
     const body = data.map(r => `
       <tr>
         <td>${htmlEscape(r.category)}</td>
@@ -424,16 +541,27 @@ function ReportScreen() {
     `).join("");
 
     const sum = (key: keyof SummaryRow) =>
-      data.reduce((s, r) => s + Number(r[key] || 0), 0);
+      data.reduce(
+        (s, r) => s + Number(r[key] || 0),
+        0
+      );
 
     return `
       <h2>${htmlEscape(title)}</h2>
       <table>
-        <thead><tr>
-          <th>Category</th><th>${title === "SIZE-WISE SUMMARY" ? "Size" : "Grade"}</th>
-          <th>Opening</th><th>Production</th><th>Purchase</th><th>Sale</th>
-          <th>Transfer net</th><th>Weight loss</th><th>Closing</th>
-        </tr></thead>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>${title === "SIZE-WISE SUMMARY" ? "Size" : "Grade"}</th>
+            <th>Opening</th>
+            <th>Production</th>
+            <th>Purchase</th>
+            <th>Sale</th>
+            <th>Transfer net</th>
+            <th>Weight loss</th>
+            <th>Closing</th>
+          </tr>
+        </thead>
         <tbody>
           ${body}
           <tr class="total">
@@ -471,7 +599,10 @@ function ReportScreen() {
       `).join("");
 
       const categoryRows = categories.map(c => `
-        <tr><td>${htmlEscape(CATEGORY_LABELS[c])}</td><td class="n">${num(totals[c])}</td></tr>
+        <tr>
+          <td>${htmlEscape(CATEGORY_LABELS[c])}</td>
+          <td class="n">${num(totals[c])}</td>
+        </tr>
       `).join("");
 
       const html = `
@@ -497,120 +628,84 @@ function ReportScreen() {
             tr { page-break-inside: avoid; }
             .n { text-align: right; white-space: nowrap; }
             .total { font-weight: bold; background: #e5eaf1; }
-            .section { page-break-inside: auto; }
           </style>
         </head>
         <body>
           <h1>MILLSTOCK — HISTORICAL STOCK REPORT</h1>
-          <div class="sub">Period: ${htmlEscape(toDMY(appliedFrom))} to ${htmlEscape(toDMY(appliedTo))}</div>
+          <div class="sub">
+            Period: ${htmlEscape(toDMY(appliedFrom))}
+            to ${htmlEscape(toDMY(appliedTo))}
+          </div>
+
           ${
             report.ledger_reconciled
               ? `<div class="note">Ledger reconciliation: PASSED against current item balances.</div>`
               : `<div class="warning">LEDGER RECONCILIATION WARNING: ${Number(report.unreconciled_item_count)} item balance(s) do not reconcile with the transaction ledger. Historical figures require review.</div>`
           }
 
-          <div class="section">
-            <h2>CATEGORY-WISE SUMMARY</h2>
-            <table>
-              <thead><tr><th>Category</th><th>Closing MT</th></tr></thead>
-              <tbody>
-                ${categoryRows}
-                <tr class="total"><td>GRAND TOTAL</td><td class="n">${num(grandTotal)}</td></tr>
-              </tbody>
-            </table>
-          </div>
+          <h2>CATEGORY-WISE SUMMARY</h2>
+          <table>
+            <thead>
+              <tr><th>Category</th><th>Closing MT</th></tr>
+            </thead>
+            <tbody>
+              ${categoryRows}
+              <tr class="total">
+                <td>GRAND TOTAL</td>
+                <td class="n">${num(grandTotal)}</td>
+              </tr>
+            </tbody>
+          </table>
 
-          <div class="section">${makeSummaryTable("SIZE-WISE SUMMARY", sizeSummary)}</div>
-          <div class="section">${makeSummaryTable("GRADE-WISE SUMMARY", gradeSummary)}</div>
+          ${makeSummaryTable("SIZE-WISE SUMMARY", sizeSummary)}
+          ${makeSummaryTable("GRADE-WISE SUMMARY", gradeSummary)}
 
-          <div class="section">
-            <h2>ITEM-WISE DETAILS (${rows.length} rows)</h2>
-            <table>
-              <thead><tr>
+          <h2>ITEM-WISE DETAILS (${rows.length} rows)</h2>
+          <table>
+            <thead>
+              <tr>
                 <th>Size</th><th>Grade</th><th>Category</th>
                 <th>Opening</th><th>Production</th><th>Purchase</th>
                 <th>Sale</th><th>Transfer net</th><th>Weight loss</th><th>Closing</th>
-              </tr></thead>
-              <tbody>
-                ${itemRows}
-                <tr class="total"><td colspan="9">GRAND TOTAL CLOSING</td><td class="n">${num(grandTotal)}</td></tr>
-              </tbody>
-            </table>
-          </div>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemRows}
+              <tr class="total">
+                <td colspan="9">GRAND TOTAL CLOSING</td>
+                <td class="n">${num(grandTotal)}</td>
+              </tr>
+            </tbody>
+          </table>
+
           <p class="note">${htmlEscape(report.ledger_note)}</p>
-          <p class="note">All quantities are in Metric Tonnes (MT). Size-wise and grade-wise summaries are grouped separately within each category.</p>
+          <p class="note">
+            All quantities are in Metric Tonnes (MT).
+            Size-wise and grade-wise summaries are grouped separately within each category.
+          </p>
         </body>
         </html>
       `;
 
       if (Platform.OS === "web") {
-        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const blob = new Blob(
+          [html],
+          { type: "text/html;charset=utf-8" }
+        );
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
+
         link.href = objectUrl;
         link.target = "_blank";
         link.rel = "noopener";
         link.click();
+
         setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+
         Alert.alert(
           "PDF report opened",
           "The report has opened in a separate tab. Use your browser's Print option and select Save as PDF."
         );
       } else {
         const file = await Print.printToFileAsync({
-          html,
-          base64: false,
-        });
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(file.uri, {
-            mimeType: "application/pdf",
-            dialogTitle: "Share MILLSTOCK PDF Report",
-          });
-        } else {
-          Alert.alert("PDF created", file.uri);
-        }
-      }
-    } catch (error: any) {
-      Alert.alert("PDF export failed", error?.message || "Please try again.");
-    }
-  };
-
-  const cell = (value: string, width: number, align: "left" | "right" = "left") => (
-    <Text style={{
-      width,
-      paddingHorizontal: 6,
-      paddingVertical: 9,
-      color: colors.onSurface,
-      fontSize: 11,
-      textAlign: align,
-      borderBottomWidth: 1,
-      borderColor: colors.border,
-      fontVariant: align === "right" ? ["tabular-nums"] : undefined,
-    }}>
-      {value}
-    </Text>
-  );
-
-  const renderItemRow = (row: HistoricalStockRow, index: number) => (
-    <View
-      key={`${row.item_id}-${index}`}
-      style={{
-        flexDirection: "row",
-        backgroundColor: index % 2 ? colors.surfaceSecondary : colors.surface,
-      }}
-    >
-      {cell(row.size_label, 112)}
-      {cell(row.grade, 72)}
-      {cell(CATEGORY_LABELS[row.category], 100)}
-      {cell(num(row.opening_mt), 82, "right")}
-      {cell(num(row.production_mt), 82, "right")}
-      {cell(num(row.purchase_mt), 82, "right")}
-      {cell(num(row.sale_mt), 82, "right")}
-      {cell(num(row.transfer_net_mt), 82, "right")}
-      {cell(num(row.weight_loss_mt), 82, "right")}
-      {cell(num(row.closing_mt), 88, "right")}
-    </View>
-  );
-
-  const tableHeader = (
-    <View style={{ flexDirection: "row", backgroundColor
+   
