@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -55,6 +56,18 @@ function htmlEscape(value: unknown) {
     .replace(/"/g, "&quot;");
 }
 
+function shiftDate(value: string, days: number) {
+  const iso = fromDMY(value);
+  if (!iso) return value;
+
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + days);
+
+  return toDMY(
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  );
+}
+
 function ReportScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -66,10 +79,12 @@ function ReportScreen() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
+  const [excelLoading, setExcelLoading] = useState(false);
 
   const validFrom = fromDMY(from);
   const validTo = fromDMY(to);
-  const validRange = !!validFrom && !!validTo && validFrom <= validTo;
+  const validRange =
+    !!validFrom && !!validTo && validFrom <= validTo;
 
   const reportQuery = useQuery({
     queryKey: ["historical-stock-report", appliedFrom, appliedTo],
@@ -97,10 +112,16 @@ function ReportScreen() {
     return result;
   }, [rows]);
 
-  const grandTotal = categories.reduce((sum, c) => sum + totals[c], 0);
+  const grandTotal = categories.reduce(
+    (sum, c) => sum + totals[c],
+    0
+  );
 
-  const applyRange = () => {
-    if (!validRange) {
+  const applyRange = (start = from, end = to) => {
+    const startISO = fromDMY(start);
+    const endISO = fromDMY(end);
+
+    if (!startISO || !endISO || startISO > endISO) {
       Alert.alert(
         "Invalid date range",
         "Enter valid dates in DD-MM-YYYY format. The starting date must not be after the ending date."
@@ -108,7 +129,7 @@ function ReportScreen() {
       return;
     }
 
-    if (validFrom! < "2026-10-27") {
+    if (startISO < "2026-10-27") {
       Alert.alert(
         "Date not available",
         "MILLSTOCK reporting starts from 27-10-2026."
@@ -116,8 +137,10 @@ function ReportScreen() {
       return;
     }
 
-    setAppliedFrom(validFrom!);
-    setAppliedTo(validTo!);
+    setFrom(start);
+    setTo(end);
+    setAppliedFrom(startISO);
+    setAppliedTo(endISO);
   };
 
   const setQuickRange = (kind: "today" | "month" | "all") => {
@@ -125,47 +148,98 @@ function ReportScreen() {
     const end = todayDMY();
 
     if (kind === "today") {
-      setFrom(end);
-      setTo(end);
+      applyRange(end, end);
       return;
     }
 
     if (kind === "month") {
-      setFrom(toDMY(
+      const monthStart = toDMY(
         `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`
-      ));
-      setTo(end);
+      );
+      applyRange(monthStart, end);
       return;
     }
 
-    setFrom(START_DATE);
-    setTo(end);
+    applyRange(START_DATE, end);
+  };
+
+  const changeDate = (
+    field: "from" | "to",
+    days: number
+  ) => {
+    if (field === "from") {
+      setFrom(shiftDate(from, days));
+    } else {
+      setTo(shiftDate(to, days));
+    }
   };
 
   const exportExcel = async () => {
-    if (!report) return;
+    if (!report || excelLoading) return;
+
+    setExcelLoading(true);
 
     try {
-      const uri = `${API_BASE}/stock/report.xlsx?date_from=${appliedFrom}&date_to=${appliedTo}`;
-      const result = await FileSystem.downloadAsync(uri, `${FileSystem.cacheDirectory}MILLSTOCK_Historical_Report.xlsx`, {
-        headers: {
-          ...(getApiToken()
-            ? { Authorization: `Bearer ${getApiToken()}` }
-            : {}),
-        },
-      });
+      const uri =
+        `${API_BASE}/stock/report.xlsx` +
+        `?date_from=${appliedFrom}&date_to=${appliedTo}`;
 
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(result.uri, {
-          mimeType:
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          dialogTitle: "Share MILLSTOCK Excel Report",
-        });
+      const headers: Record<string, string> = {};
+      const token = getApiToken();
+
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      if (Platform.OS === "web") {
+        const response = await fetch(uri, { headers });
+
+        if (!response.ok) {
+          let message = `Excel download failed (${response.status})`;
+          try {
+            const data = await response.json();
+            message = data.detail || data.message || message;
+          } catch {}
+          throw new Error(message);
+        }
+
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = objectUrl;
+        link.download =
+          `MILLSTOCK_Historical_Report_${appliedFrom}_to_${appliedTo}.xlsx`;
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       } else {
-        Alert.alert("Export ready", result.uri);
+        const result = await FileSystem.downloadAsync(
+          uri,
+          `${FileSystem.cacheDirectory}MILLSTOCK_Historical_Report.xlsx`,
+          { headers }
+        );
+
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(result.uri, {
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            dialogTitle: "Share MILLSTOCK Excel Report",
+          });
+        } else {
+          Alert.alert("Excel created", result.uri);
+        }
       }
     } catch (error: any) {
-      Alert.alert("Excel export failed", error?.message || "Please try again.");
+      Alert.alert(
+        "Excel export failed",
+        error?.message || "Please try again."
+      );
+    } finally {
+      setExcelLoading(false);
     }
   };
 
@@ -250,7 +324,11 @@ function ReportScreen() {
         </html>
       `;
 
-      const file = await Print.printToFileAsync({ html, base64: false });
+      const file = await Print.printToFileAsync({
+        html,
+        base64: false,
+      });
+
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(file.uri, {
           mimeType: "application/pdf",
@@ -260,11 +338,18 @@ function ReportScreen() {
         Alert.alert("PDF created", file.uri);
       }
     } catch (error: any) {
-      Alert.alert("PDF export failed", error?.message || "Please try again.");
+      Alert.alert(
+        "PDF export failed",
+        error?.message || "Please try again."
+      );
     }
   };
 
-  const cell = (value: string, width: number, align: "left" | "right" = "left") => (
+  const cell = (
+    value: string,
+    width: number,
+    align: "left" | "right" = "left"
+  ) => (
     <Text
       style={{
         width,
@@ -275,19 +360,26 @@ function ReportScreen() {
         textAlign: align,
         borderBottomWidth: 1,
         borderColor: colors.border,
-        fontVariant: align === "right" ? ["tabular-nums"] : undefined,
+        fontVariant:
+          align === "right" ? ["tabular-nums"] : undefined,
       }}
     >
       {value}
     </Text>
   );
 
-  const renderRow = (row: HistoricalStockRow, index: number) => (
+  const renderRow = (
+    row: HistoricalStockRow,
+    index: number
+  ) => (
     <View
       key={`${row.item_id}-${index}`}
       style={{
         flexDirection: "row",
-        backgroundColor: index % 2 ? colors.surfaceSecondary : colors.surface,
+        backgroundColor:
+          index % 2
+            ? colors.surfaceSecondary
+            : colors.surface,
       }}
     >
       {cell(row.size_label, 112)}
@@ -303,6 +395,109 @@ function ReportScreen() {
     </View>
   );
 
+  const tableHeader = (
+    <View
+      style={{
+        flexDirection: "row",
+        backgroundColor: colors.surfaceInverse,
+      }}
+    >
+      {[
+        ["SIZE", 112],
+        ["GRADE", 72],
+        ["CATEGORY", 100],
+        ["OPENING", 82],
+        ["PRODUCTION", 82],
+        ["PURCHASE", 82],
+        ["SALE", 82],
+        ["TRANSFER NET", 82],
+        ["WEIGHT LOSS", 82],
+        ["CLOSING", 88],
+      ].map(([label, width]) => (
+        <Text
+          key={String(label)}
+          style={{
+            width: Number(width),
+            padding: 7,
+            color: colors.onSurfaceInverse,
+            fontSize: 10,
+            fontWeight: "900",
+          }}
+        >
+          {String(label)}
+        </Text>
+      ))}
+    </View>
+  );
+
+  const dateField = (
+    label: string,
+    value: string,
+    field: "from" | "to",
+    onChangeText: (value: string) => void
+  ) => (
+    <View style={{ flex: 1 }}>
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: "800",
+          color: colors.muted,
+          marginBottom: 5,
+        }}
+      >
+        {label}
+      </Text>
+
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="DD-MM-YYYY"
+        keyboardType="numbers-and-punctuation"
+        style={{
+          height: 44,
+          borderWidth: 1.5,
+          borderColor: colors.borderStrong,
+          paddingHorizontal: 9,
+          color: colors.onSurface,
+        }}
+      />
+
+      <View style={{ flexDirection: "row", gap: 5, marginTop: 6 }}>
+        <Pressable
+          onPress={() => changeDate(field, -1)}
+          style={{
+            flex: 1,
+            minHeight: 34,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+          }}
+        >
+          <Text style={{ color: colors.onSurface, fontWeight: "800" }}>
+            − 1 DAY
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => changeDate(field, 1)}
+          style={{
+            flex: 1,
+            minHeight: 34,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1,
+            borderColor: colors.borderStrong,
+          }}
+        >
+          <Text style={{ color: colors.onSurface, fontWeight: "800" }}>
+            + 1 DAY
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <ScrollView
@@ -311,8 +506,19 @@ function ReportScreen() {
           paddingBottom: insets.bottom + 28,
         }}
       >
-        <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
-          <Text style={{ fontSize: 28, fontWeight: "900", color: colors.onSurface }}>
+        <View
+          style={{
+            paddingHorizontal: spacing.lg,
+            gap: spacing.md,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 28,
+              fontWeight: "900",
+              color: colors.onSurface,
+            }}
+          >
             STOCK REPORTS
           </Text>
 
@@ -322,42 +528,8 @@ function ReportScreen() {
           </Text>
 
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 11, fontWeight: "800", color: colors.muted, marginBottom: 5 }}>
-                FROM (DD-MM-YYYY)
-              </Text>
-              <TextInput
-                value={from}
-                onChangeText={setFrom}
-                placeholder="27-10-2026"
-                keyboardType="numbers-and-punctuation"
-                style={{
-                  height: 44,
-                  borderWidth: 1.5,
-                  borderColor: colors.borderStrong,
-                  paddingHorizontal: 9,
-                  color: colors.onSurface,
-                }}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 11, fontWeight: "800", color: colors.muted, marginBottom: 5 }}>
-                TO (DD-MM-YYYY)
-              </Text>
-              <TextInput
-                value={to}
-                onChangeText={setTo}
-                placeholder="DD-MM-YYYY"
-                keyboardType="numbers-and-punctuation"
-                style={{
-                  height: 44,
-                  borderWidth: 1.5,
-                  borderColor: colors.borderStrong,
-                  paddingHorizontal: 9,
-                  color: colors.onSurface,
-                }}
-              />
-            </View>
+            {dateField("FROM (DD-MM-YYYY)", from, "from", setFrom)}
+            {dateField("TO (DD-MM-YYYY)", to, "to", setTo)}
           </View>
 
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -379,7 +551,13 @@ function ReportScreen() {
                   paddingHorizontal: 4,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "800", color: colors.onSurface }}>
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: "800",
+                    color: colors.onSurface,
+                  }}
+                >
                   {label}
                 </Text>
               </Pressable>
@@ -387,7 +565,7 @@ function ReportScreen() {
           </View>
 
           <Pressable
-            onPress={applyRange}
+            onPress={() => applyRange()}
             style={{
               minHeight: 46,
               backgroundColor: colors.brandPrimary,
@@ -395,13 +573,18 @@ function ReportScreen() {
               justifyContent: "center",
             }}
           >
-            <Text style={{ color: colors.onBrandPrimary, fontWeight: "900" }}>
+            <Text
+              style={{
+                color: colors.onBrandPrimary,
+                fontWeight: "900",
+              }}
+            >
               GENERATE REPORT
             </Text>
           </Pressable>
 
-          {reportQuery.isLoading && (
-            <View style={{ padding: 25, alignItems: "center" }}>
+          {reportQuery.isFetching && (
+            <View style={{ padding: 20, alignItems: "center" }}>
               <ActivityIndicator size="large" color={colors.brand} />
               <Text style={{ color: colors.muted, marginTop: 10 }}>
                 Preparing historical stock report...
@@ -410,15 +593,29 @@ function ReportScreen() {
           )}
 
           {reportQuery.isError && (
-            <View style={{ padding: 12, borderWidth: 1, borderColor: colors.error }}>
+            <View
+              style={{
+                padding: 12,
+                borderWidth: 1,
+                borderColor: colors.error,
+              }}
+            >
               <Text style={{ color: colors.error, fontWeight: "800" }}>
                 Report could not be loaded
               </Text>
               <Text style={{ color: colors.onSurface, marginTop: 5 }}>
                 {(reportQuery.error as Error).message}
               </Text>
-              <Pressable onPress={() => reportQuery.refetch()} style={{ marginTop: 10 }}>
-                <Text style={{ color: colors.brandPrimary, fontWeight: "800" }}>
+              <Pressable
+                onPress={() => reportQuery.refetch()}
+                style={{ marginTop: 10 }}
+              >
+                <Text
+                  style={{
+                    color: colors.brandPrimary,
+                    fontWeight: "800",
+                  }}
+                >
                   RETRY
                 </Text>
               </Pressable>
@@ -427,16 +624,24 @@ function ReportScreen() {
 
           {report && (
             <>
-              <View style={{
-                padding: 12,
-                borderWidth: 1,
-                borderColor: report.ledger_reconciled ? colors.success : colors.error,
-                gap: 5,
-              }}>
-                <Text style={{
-                  fontWeight: "900",
-                  color: report.ledger_reconciled ? colors.success : colors.error,
-                }}>
+              <View
+                style={{
+                  padding: 12,
+                  borderWidth: 1,
+                  borderColor: report.ledger_reconciled
+                    ? colors.success
+                    : colors.error,
+                  gap: 5,
+                }}
+              >
+                <Text
+                  style={{
+                    fontWeight: "900",
+                    color: report.ledger_reconciled
+                      ? colors.success
+                      : colors.error,
+                  }}
+                >
                   {report.ledger_reconciled
                     ? "LEDGER RECONCILIATION PASSED"
                     : "LEDGER RECONCILIATION WARNING"}
@@ -449,7 +654,13 @@ function ReportScreen() {
                 </Text>
               </View>
 
-              <Text style={{ fontSize: 16, fontWeight: "900", color: colors.onSurface }}>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontWeight: "900",
+                  color: colors.onSurface,
+                }}
+              >
                 CATEGORY CLOSING TOTALS
               </Text>
 
@@ -467,19 +678,27 @@ function ReportScreen() {
                   <Text style={{ color: colors.onSurface, fontWeight: "700" }}>
                     {CATEGORY_LABELS[c]}
                   </Text>
-                  <Text style={{ color: colors.onSurface, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                  <Text
+                    style={{
+                      color: colors.onSurface,
+                      fontWeight: "800",
+                      fontVariant: ["tabular-nums"],
+                    }}
+                  >
                     {num(totals[c])} MT
                   </Text>
                 </View>
               ))}
 
-              <View style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                paddingVertical: 12,
-                borderTopWidth: 2,
-                borderColor: colors.onSurface,
-              }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  paddingVertical: 12,
+                  borderTopWidth: 2,
+                  borderColor: colors.onSurface,
+                }}
+              >
                 <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
                   COMPLETE STOCK TOTAL
                 </Text>
@@ -488,71 +707,89 @@ function ReportScreen() {
                 </Text>
               </View>
 
-              <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: "900", marginTop: 10 }}>
+              <Text
+                style={{
+                  color: colors.onSurface,
+                  fontSize: 16,
+                  fontWeight: "900",
+                  marginTop: 10,
+                }}
+              >
                 ITEM-WISE DETAILS ({rows.length} rows)
               </Text>
 
               <Text style={{ color: colors.muted, fontSize: 11 }}>
                 Non-zero closing balances and negative balances are included.
+                Scroll the table horizontally for all columns and vertically
+                through the items. The header remains fixed.
               </Text>
 
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View>
-                  <View style={{ flexDirection: "row", backgroundColor: colors.surfaceInverse }}>
-                    {[
-                      ["SIZE", 112, "left"],
-                      ["GRADE", 72, "left"],
-                      ["CATEGORY", 100, "left"],
-                      ["OPENING", 82, "right"],
-                      ["PRODUCTION", 82, "right"],
-                      ["PURCHASE", 82, "right"],
-                      ["SALE", 82, "right"],
-                      ["TRANSFER NET", 82, "right"],
-                      ["WEIGHT LOSS", 82, "right"],
-                      ["CLOSING", 88, "right"],
-                    ].map(([label, width]) => (
-                      <Text
-                        key={String(label)}
-                        style={{
-                          width: Number(width),
-                          padding: 7,
-                          color: colors.onSurfaceInverse,
-                          fontSize: 10,
-                          fontWeight: "900",
-                        }}
-                      >
-                        {String(label)}
-                      </Text>
-                    ))}
-                  </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                nestedScrollEnabled
+              >
+                <ScrollView
+                  style={{ maxHeight: 460 }}
+                  nestedScrollEnabled
+                  stickyHeaderIndices={[0]}
+                  showsVerticalScrollIndicator
+                >
+                  {tableHeader}
+
                   {rows.map(renderRow)}
+
                   {!rows.length && (
                     <Text style={{ padding: 18, color: colors.muted }}>
                       No non-zero stock rows for this period.
                     </Text>
                   )}
-                  <View style={{ flexDirection: "row", backgroundColor: colors.surfaceSecondary }}>
+
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      backgroundColor: colors.surfaceSecondary,
+                    }}
+                  >
                     {cell("GRAND TOTAL", 366)}
                     {cell(num(grandTotal), 88, "right")}
                   </View>
-                </View>
+                </ScrollView>
               </ScrollView>
 
-              <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  gap: 10,
+                  marginTop: 10,
+                }}
+              >
                 <Pressable
                   onPress={exportExcel}
+                  disabled={excelLoading}
                   style={{
                     flex: 1,
                     minHeight: 46,
                     justifyContent: "center",
                     alignItems: "center",
                     backgroundColor: colors.brandPrimary,
+                    opacity: excelLoading ? 0.65 : 1,
                   }}
                 >
-                  <Text style={{ color: colors.onBrandPrimary, fontWeight: "900" }}>
-                    EXPORT EXCEL
-                  </Text>
+                  {excelLoading ? (
+                    <ActivityIndicator color={colors.onBrandPrimary} />
+                  ) : (
+                    <Text
+                      style={{
+                        color: colors.onBrandPrimary,
+                        fontWeight: "900",
+                      }}
+                    >
+                      EXPORT EXCEL
+                    </Text>
+                  )}
                 </Pressable>
+
                 <Pressable
                   onPress={exportPdf}
                   style={{
@@ -564,7 +801,12 @@ function ReportScreen() {
                     borderColor: colors.onSurface,
                   }}
                 >
-                  <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
+                  <Text
+                    style={{
+                      color: colors.onSurface,
+                      fontWeight: "900",
+                    }}
+                  >
                     EXPORT PDF
                   </Text>
                 </Pressable>
@@ -578,3 +820,4 @@ function ReportScreen() {
 }
 
 export default ReportScreen;
+
