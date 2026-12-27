@@ -1,5 +1,4 @@
 
-
 import ExcelJS from "exceljs";
 import { assert, category, gradeKey, sizeLabel } from "./validation.js";
 import { canonicalSize } from "../../frontend/src/utils/size.js";
@@ -315,8 +314,8 @@ export async function stockExcel(items: Stock[], timezone: string) {
 
 /**
  * Historical stock Excel export.
- * Includes item-wise movements, category totals and grand total.
- * Negative closing balances are retained.
+ * Includes item-wise details and category, size and grade summaries.
+ * Negative balances are retained in all summaries and totals.
  */
 export async function stockReportExcel(report: HistoricalStockExcelReport) {
   const book = new ExcelJS.Workbook();
@@ -326,26 +325,15 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   book.title = "MILLSTOCK Historical Stock Report";
   book.created = new Date();
 
-  const sheet = book.addWorksheet("Historical Stock", {
-    views: [{ state: "frozen", ySplit: 8 }],
-    properties: { defaultRowHeight: 19 },
-    pageSetup: {
-      paperSize: 9,
-      orientation: "landscape",
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-      horizontalDpi: 300,
-      verticalDpi: 300,
-    },
-  });
-
   const categories = [
     { key: "main", label: "Main" },
     { key: "end_cutting", label: "End Cutting" },
     { key: "under_over", label: "Under/Over Size" },
     { key: "miss_roll", label: "Miss Roll" },
   ];
+
+  const categoryLabel = (key: string) =>
+    categories.find(c => c.key === key)?.label ?? key;
 
   const categoryTotals: Record<string, number> = {
     main: 0,
@@ -376,6 +364,276 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
     left: thin,
     right: thin,
   };
+
+  const numericColumns = [
+    "opening_mt",
+    "production_mt",
+    "purchase_mt",
+    "sale_mt",
+    "transfer_net_mt",
+    "weight_loss_mt",
+    "closing_mt",
+  ] as const;
+
+  type SummaryData = {
+    category: string;
+    label: string;
+    opening_mt: number;
+    production_mt: number;
+    purchase_mt: number;
+    sale_mt: number;
+    transfer_net_mt: number;
+    weight_loss_mt: number;
+    closing_mt: number;
+  };
+
+  const aggregate = (
+    keyFor: (r: HistoricalReportExcelRow) => string,
+    labelFor: (r: HistoricalReportExcelRow) => string
+  ): SummaryData[] => {
+    const map = new Map<string, SummaryData>();
+
+    for (const item of report.rows) {
+      const key = `${item.category}||${keyFor(item)}`;
+      let current = map.get(key);
+
+      if (!current) {
+        current = {
+          category: categoryLabel(item.category),
+          label: labelFor(item),
+          opening_mt: 0,
+          production_mt: 0,
+          purchase_mt: 0,
+          sale_mt: 0,
+          transfer_net_mt: 0,
+          weight_loss_mt: 0,
+          closing_mt: 0,
+        };
+        map.set(key, current);
+      }
+
+      for (const column of numericColumns) {
+        current[column] += Number(item[column] || 0);
+      }
+    }
+
+    return [...map.values()].sort((a, b) =>
+      a.category.localeCompare(b.category) ||
+      a.label.localeCompare(b.label, undefined, { numeric: true })
+    );
+  };
+
+  const sizeSummary = aggregate(
+    r => String(r.size_label || sizeLabel(r)).trim().toUpperCase(),
+    r => String(r.size_label || sizeLabel(r))
+  );
+
+  const gradeSummary = aggregate(
+    r => gradeKey(r.grade),
+    r => String(r.grade || "").trim()
+  );
+
+  const summaryHeaders = [
+    "CATEGORY",
+    "SIZE / GRADE",
+    "OPENING MT",
+    "PRODUCTION MT",
+    "PURCHASE MT",
+    "SALE MT",
+    "TRANSFER NET MT",
+    "WEIGHT LOSS MT",
+    "CLOSING MT",
+  ];
+
+  const styleHeader = (row: ExcelJS.Row) => {
+    row.height = 30;
+    row.eachCell(cell => {
+      cell.font = {
+        name: "Arial",
+        size: 10,
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF333F50" },
+      };
+      cell.alignment = {
+        horizontal: "center",
+        vertical: "middle",
+        wrapText: true,
+      };
+      cell.border = border;
+    });
+  };
+
+  const styleDataRow = (row: ExcelJS.Row, rowIndex: number) => {
+    row.eachCell((cell, columnIndex) => {
+      cell.font = {
+        name: "Arial",
+        size: 9,
+        color: { argb: "FF000000" },
+      };
+      cell.border = border;
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: columnIndex >= 3 ? "right" : "left",
+      };
+
+      if (columnIndex >= 3) {
+        cell.numFmt = "#,##0.000;[Red]-#,##0.000";
+      }
+
+      if (rowIndex % 2 === 0) {
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFF2F2F2" },
+        };
+      }
+
+      if (columnIndex === 9 && Number(cell.value || 0) < 0) {
+        cell.font = {
+          name: "Arial",
+          size: 9,
+          bold: true,
+          color: { argb: "FFCC0000" },
+        };
+      }
+    });
+  };
+
+  const addSummarySheet = (
+    sheetName: string,
+    title: string,
+    data: SummaryData[]
+  ) => {
+    const summary = book.addWorksheet(sheetName, {
+      views: [{ state: "frozen", ySplit: 4 }],
+      properties: { defaultRowHeight: 19 },
+      pageSetup: {
+        paperSize: 9,
+        orientation: "landscape",
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+      },
+    });
+
+    summary.mergeCells("A1:I1");
+    summary.getCell("A1").value = title;
+    summary.getCell("A1").font = {
+      name: "Arial",
+      size: 15,
+      bold: true,
+    };
+    summary.getCell("A1").alignment = { horizontal: "center" };
+
+    summary.mergeCells("A2:I2");
+    summary.getCell("A2").value =
+      `Period: ${report.date_from} to ${report.date_to}`;
+    summary.getCell("A2").font = {
+      name: "Arial",
+      size: 10,
+      bold: true,
+    };
+    summary.getCell("A2").alignment = { horizontal: "center" };
+
+    summary.mergeCells("A3:I3");
+    summary.getCell("A3").value =
+      "Consolidated within each category. All quantities are in MT.";
+    summary.getCell("A3").font = {
+      name: "Arial",
+      size: 9,
+      italic: true,
+    };
+
+    summary.getRow(4).values = summaryHeaders;
+    styleHeader(summary.getRow(4));
+
+    data.forEach((item, index) => {
+      const row = summary.getRow(index + 5);
+      row.values = [
+        item.category,
+        item.label,
+        item.opening_mt,
+        item.production_mt,
+        item.purchase_mt,
+        item.sale_mt,
+        item.transfer_net_mt,
+        item.weight_loss_mt,
+        item.closing_mt,
+      ];
+      styleDataRow(row, index);
+    });
+
+    const totalRowNumber = data.length + 5;
+    const totalRow = summary.getRow(totalRowNumber);
+
+    totalRow.getCell(1).value = "GRAND TOTAL";
+    totalRow.getCell(2).value = "";
+
+    for (let column = 3; column <= 9; column++) {
+      const letter = summary.getColumn(column).letter;
+      totalRow.getCell(column).value = {
+        formula: `SUM(${letter}5:${letter}${totalRowNumber - 1})`,
+      };
+      totalRow.getCell(column).numFmt = "#,##0.000;[Red]-#,##0.000";
+    }
+
+    totalRow.eachCell(cell => {
+      cell.font = { name: "Arial", size: 10, bold: true };
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFD9E2F3" },
+      };
+      cell.border = {
+        top: { style: "medium", color: { argb: "FF000000" } },
+        bottom: thin,
+        left: thin,
+        right: thin,
+      };
+    });
+
+    summary.columns = [
+      { width: 21 },
+      { width: 22 },
+      { width: 15 },
+      { width: 17 },
+      { width: 15 },
+      { width: 15 },
+      { width: 19 },
+      { width: 17 },
+      { width: 15 },
+    ];
+
+    summary.autoFilter = {
+      from: "A4",
+      to: "I4",
+    };
+
+    summary.pageSetup.printTitleRows = "1:4";
+    summary.pageSetup.printArea = `A1:I${totalRowNumber}`;
+
+    return summary;
+  };
+
+  // 1. ITEM-WISE HISTORICAL STOCK
+  const sheet = book.addWorksheet("Historical Stock", {
+    views: [{ state: "frozen", ySplit: 8 }],
+    properties: { defaultRowHeight: 19 },
+    pageSetup: {
+      paperSize: 9,
+      orientation: "landscape",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalDpi: 300,
+      verticalDpi: 300,
+    },
+  });
 
   sheet.mergeCells("A1:J1");
   sheet.getCell("A1").value = "MILLSTOCK — HISTORICAL STOCK REPORT";
@@ -427,7 +685,6 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   sheet.getCell("A6").value = "CURRENT STOCK TOTAL (MT)";
   sheet.getCell("C6").value = Number(report.current_stock_mt || 0);
   sheet.getCell("C6").numFmt = "#,##0.000;[Red]-#,##0.000";
-
   sheet.getCell("A6").font = { bold: true };
   sheet.getCell("C6").font = { bold: true };
 
@@ -486,7 +743,7 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
     const values = [
       item.size_label || sizeLabel(item),
       item.grade,
-      categories.find(c => c.key === item.category)?.label ?? item.category,
+      categoryLabel(item.category),
       Number(item.opening_mt || 0),
       Number(item.production_mt || 0),
       Number(item.purchase_mt || 0),
@@ -567,6 +824,28 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
     };
   }
 
+  sheet.columns = [
+    { width: 22 },
+    { width: 15 },
+    { width: 19 },
+    { width: 15 },
+    { width: 17 },
+    { width: 15 },
+    { width: 15 },
+    { width: 19 },
+    { width: 17 },
+    { width: 15 },
+  ];
+
+  sheet.autoFilter = {
+    from: "A8",
+    to: "J8",
+  };
+
+  sheet.pageSetup.printTitleRows = "1:8";
+  sheet.pageSetup.printArea = `A1:J${Math.max(totalRow, 8)}`;
+
+  // 2. CATEGORY SUMMARY
   const summary = book.addWorksheet("Category Summary");
 
   summary.columns = [
@@ -588,7 +867,6 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
     `Period: ${report.date_from} to ${report.date_to}`;
 
   summary.getRow(4).values = ["CATEGORY", "CLOSING STOCK (MT)"];
-
   summary.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
   summary.getRow(4).eachCell(cell => {
     cell.fill = {
@@ -643,27 +921,20 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   summary.getColumn(1).width = 28;
   summary.getColumn(2).width = 24;
 
-  sheet.columns = [
-    { width: 22 },
-    { width: 15 },
-    { width: 19 },
-    { width: 15 },
-    { width: 17 },
-    { width: 15 },
-    { width: 15 },
-    { width: 19 },
-    { width: 17 },
-    { width: 15 },
-  ];
+  // 3. SIZE-WISE SUMMARY
+  addSummarySheet(
+    "Size Summary",
+    "MILLSTOCK — SIZE-WISE HISTORICAL SUMMARY",
+    sizeSummary
+  );
 
-  sheet.autoFilter = {
-    from: "A8",
-    to: "J8",
-  };
-
-  sheet.pageSetup.printTitleRows = "1:8";
-  sheet.pageSetup.printArea =
-    `A1:J${Math.max(totalRow, 8)}`;
+  // 4. GRADE-WISE SUMMARY
+  addSummarySheet(
+    "Grade Summary",
+    "MILLSTOCK — GRADE-WISE HISTORICAL SUMMARY",
+    gradeSummary
+  );
 
   return Buffer.from(await book.xlsx.writeBuffer());
 }
+
