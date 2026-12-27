@@ -1,8 +1,10 @@
 
+
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -31,13 +33,7 @@ import {
 import { useTheme, spacing, font } from "@/src/theme";
 
 const START_DATE = "27-10-2026";
-
-const todayDMY = () => {
-  const d = new Date();
-  return toDMY(
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-  );
-};
+const START_ISO = "2026-10-27";
 
 const categories: Category[] = [
   "main",
@@ -47,6 +43,13 @@ const categories: Category[] = [
 ];
 
 const num = (v: number) => fmtMT(Number(v || 0));
+
+const isoToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const todayDMY = () => toDMY(isoToday());
 
 function htmlEscape(value: unknown) {
   return String(value ?? "")
@@ -59,12 +62,198 @@ function htmlEscape(value: unknown) {
 function shiftDate(value: string, days: number) {
   const iso = fromDMY(value);
   if (!iso) return value;
-
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + days);
-
   return toDMY(
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  );
+}
+
+type SummaryRow = {
+  label: string;
+  category: string;
+  opening_mt: number;
+  production_mt: number;
+  purchase_mt: number;
+  sale_mt: number;
+  transfer_net_mt: number;
+  weight_loss_mt: number;
+  closing_mt: number;
+};
+
+function aggregateRows(
+  rows: HistoricalStockRow[],
+  getKey: (r: HistoricalStockRow) => string,
+  getLabel: (r: HistoricalStockRow) => string
+): SummaryRow[] {
+  const map = new Map<string, SummaryRow>();
+
+  for (const r of rows) {
+    const key = getKey(r);
+    let item = map.get(key);
+
+    if (!item) {
+      item = {
+        label: getLabel(r),
+        category: CATEGORY_LABELS[r.category],
+        opening_mt: 0,
+        production_mt: 0,
+        purchase_mt: 0,
+        sale_mt: 0,
+        transfer_net_mt: 0,
+        weight_loss_mt: 0,
+        closing_mt: 0,
+      };
+      map.set(key, item);
+    }
+
+    item.opening_mt += Number(r.opening_mt || 0);
+    item.production_mt += Number(r.production_mt || 0);
+    item.purchase_mt += Number(r.purchase_mt || 0);
+    item.sale_mt += Number(r.sale_mt || 0);
+    item.transfer_net_mt += Number(r.transfer_net_mt || 0);
+    item.weight_loss_mt += Number(r.weight_loss_mt || 0);
+    item.closing_mt += Number(r.closing_mt || 0);
+  }
+
+  return [...map.values()].sort(
+    (a, b) =>
+      a.category.localeCompare(b.category) ||
+      a.label.localeCompare(b.label, undefined, { numeric: true })
+  );
+}
+
+function CalendarPicker({
+  visible,
+  value,
+  onClose,
+  onSelect,
+  colors,
+}: {
+  visible: boolean;
+  value: string;
+  onClose: () => void;
+  onSelect: (v: string) => void;
+  colors: any;
+}) {
+  const initialISO = fromDMY(value) || isoToday();
+  const initial = new Date(`${initialISO}T12:00:00`);
+
+  const [month, setMonth] = useState(initial.getMonth());
+  const [year, setYear] = useState(initial.getFullYear());
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthName = new Date(year, month, 1).toLocaleString("en-IN", {
+    month: "long",
+  });
+
+  const selectedISO = fromDMY(value);
+
+  const changeMonth = (step: number) => {
+    const d = new Date(year, month + step, 1);
+    setMonth(d.getMonth());
+    setYear(d.getFullYear());
+  };
+
+  const chooseDay = (day: number) => {
+    const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (iso < START_ISO) {
+      Alert.alert("Date not available", "Reporting starts from 27-10-2026.");
+      return;
+    }
+    onSelect(toDMY(iso));
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(0,0,0,0.5)",
+          justifyContent: "center",
+          padding: 20,
+        }}
+      >
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            padding: 16,
+            borderRadius: 12,
+            maxWidth: 390,
+            width: "100%",
+            alignSelf: "center",
+          }}
+        >
+          <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: "900", marginBottom: 14 }}>
+            SELECT DATE
+          </Text>
+
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Pressable onPress={() => changeMonth(-1)} style={{ padding: 10 }}>
+              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>‹</Text>
+            </Pressable>
+            <Text style={{ color: colors.onSurface, fontWeight: "800", fontSize: 16 }}>
+              {monthName} {year}
+            </Text>
+            <Pressable onPress={() => changeMonth(1)} style={{ padding: 10 }}>
+              <Text style={{ color: colors.brandPrimary, fontSize: 22 }}>›</Text>
+            </Pressable>
+          </View>
+
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => (
+              <View key={d} style={{ width: "14.2857%", alignItems: "center", paddingVertical: 8 }}>
+                <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800" }}>{d}</Text>
+              </View>
+            ))}
+
+            {Array.from({ length: firstDay }, (_, i) => (
+              <View key={`blank-${i}`} style={{ width: "14.2857%", height: 42 }} />
+            ))}
+
+            {Array.from({ length: daysInMonth }, (_, i) => {
+              const day = i + 1;
+              const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+              const selected = iso === selectedISO;
+              const disabled = iso < START_ISO;
+
+              return (
+                <Pressable
+                  key={day}
+                  disabled={disabled}
+                  onPress={() => chooseDay(day)}
+                  style={{
+                    width: "14.2857%",
+                    height: 42,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 22,
+                    backgroundColor: selected ? colors.brandPrimary : "transparent",
+                    opacity: disabled ? 0.3 : 1,
+                  }}
+                >
+                  <Text style={{
+                    color: selected ? colors.onBrandPrimary : colors.onSurface,
+                    fontWeight: selected ? "900" : "600",
+                  }}>
+                    {day}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            onPress={onClose}
+            style={{ alignSelf: "flex-end", padding: 12, marginTop: 8 }}
+          >
+            <Text style={{ color: colors.brandPrimary, fontWeight: "900" }}>CLOSE</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -74,17 +263,10 @@ function ReportScreen() {
 
   const [from, setFrom] = useState(START_DATE);
   const [to, setTo] = useState(todayDMY());
-  const [appliedFrom, setAppliedFrom] = useState("2026-10-27");
-  const [appliedTo, setAppliedTo] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
+  const [appliedFrom, setAppliedFrom] = useState(START_ISO);
+  const [appliedTo, setAppliedTo] = useState(isoToday());
   const [excelLoading, setExcelLoading] = useState(false);
-
-  const validFrom = fromDMY(from);
-  const validTo = fromDMY(to);
-  const validRange =
-    !!validFrom && !!validTo && validFrom <= validTo;
+  const [calendarField, setCalendarField] = useState<"from" | "to" | null>(null);
 
   const reportQuery = useQuery({
     queryKey: ["historical-stock-report", appliedFrom, appliedTo],
@@ -104,17 +286,30 @@ function ReportScreen() {
       under_over: 0,
       miss_roll: 0,
     };
-
     for (const row of rows) {
       result[row.category] += Number(row.closing_mt || 0);
     }
-
     return result;
   }, [rows]);
 
-  const grandTotal = categories.reduce(
-    (sum, c) => sum + totals[c],
-    0
+  const grandTotal = categories.reduce((sum, c) => sum + totals[c], 0);
+
+  const sizeSummary = useMemo(
+    () => aggregateRows(
+      rows,
+      r => `${r.category}||${r.size_label}`,
+      r => r.size_label
+    ),
+    [rows]
+  );
+
+  const gradeSummary = useMemo(
+    () => aggregateRows(
+      rows,
+      r => `${r.category}||${r.grade.trim().toUpperCase()}`,
+      r => r.grade
+    ),
+    [rows]
   );
 
   const applyRange = (start = from, end = to) => {
@@ -129,11 +324,8 @@ function ReportScreen() {
       return;
     }
 
-    if (startISO < "2026-10-27") {
-      Alert.alert(
-        "Date not available",
-        "MILLSTOCK reporting starts from 27-10-2026."
-      );
+    if (startISO < START_ISO) {
+      Alert.alert("Date not available", "MILLSTOCK reporting starts from 27-10-2026.");
       return;
     }
 
@@ -144,56 +336,38 @@ function ReportScreen() {
   };
 
   const setQuickRange = (kind: "today" | "month" | "all") => {
-    const now = new Date();
     const end = todayDMY();
+    const now = new Date();
 
     if (kind === "today") {
       applyRange(end, end);
-      return;
-    }
-
-    if (kind === "month") {
-      const monthStart = toDMY(
+    } else if (kind === "month") {
+      const start = toDMY(
         `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`
       );
-      applyRange(monthStart, end);
-      return;
+      applyRange(start, end);
+    } else {
+      applyRange(START_DATE, end);
     }
-
-    applyRange(START_DATE, end);
   };
 
-  const changeDate = (
-    field: "from" | "to",
-    days: number
-  ) => {
-    if (field === "from") {
-      setFrom(shiftDate(from, days));
-    } else {
-      setTo(shiftDate(to, days));
-    }
+  const changeDate = (field: "from" | "to", days: number) => {
+    if (field === "from") setFrom(shiftDate(from, days));
+    else setTo(shiftDate(to, days));
   };
 
   const exportExcel = async () => {
     if (!report || excelLoading) return;
-
     setExcelLoading(true);
 
     try {
-      const uri =
-        `${API_BASE}/stock/report.xlsx` +
-        `?date_from=${appliedFrom}&date_to=${appliedTo}`;
-
+      const uri = `${API_BASE}/stock/report.xlsx?date_from=${appliedFrom}&date_to=${appliedTo}`;
       const headers: Record<string, string> = {};
       const token = getApiToken();
-
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
+      if (token) headers.Authorization = `Bearer ${token}`;
 
       if (Platform.OS === "web") {
         const response = await fetch(uri, { headers });
-
         if (!response.ok) {
           let message = `Excel download failed (${response.status})`;
           try {
@@ -206,15 +380,11 @@ function ReportScreen() {
         const blob = await response.blob();
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
-
         link.href = objectUrl;
-        link.download =
-          `MILLSTOCK_Historical_Report_${appliedFrom}_to_${appliedTo}.xlsx`;
-
+        link.download = `MILLSTOCK_Historical_Report_${appliedFrom}_to_${appliedTo}.xlsx`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-
         setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       } else {
         const result = await FileSystem.downloadAsync(
@@ -222,11 +392,9 @@ function ReportScreen() {
           `${FileSystem.cacheDirectory}MILLSTOCK_Historical_Report.xlsx`,
           { headers }
         );
-
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(result.uri, {
-            mimeType:
-              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             dialogTitle: "Share MILLSTOCK Excel Report",
           });
         } else {
@@ -234,20 +402,60 @@ function ReportScreen() {
         }
       }
     } catch (error: any) {
-      Alert.alert(
-        "Excel export failed",
-        error?.message || "Please try again."
-      );
+      Alert.alert("Excel export failed", error?.message || "Please try again.");
     } finally {
       setExcelLoading(false);
     }
+  };
+
+  const makeSummaryTable = (title: string, data: SummaryRow[]) => {
+    const body = data.map(r => `
+      <tr>
+        <td>${htmlEscape(r.category)}</td>
+        <td>${htmlEscape(r.label)}</td>
+        <td class="n">${num(r.opening_mt)}</td>
+        <td class="n">${num(r.production_mt)}</td>
+        <td class="n">${num(r.purchase_mt)}</td>
+        <td class="n">${num(r.sale_mt)}</td>
+        <td class="n">${num(r.transfer_net_mt)}</td>
+        <td class="n">${num(r.weight_loss_mt)}</td>
+        <td class="n">${num(r.closing_mt)}</td>
+      </tr>
+    `).join("");
+
+    const sum = (key: keyof SummaryRow) =>
+      data.reduce((s, r) => s + Number(r[key] || 0), 0);
+
+    return `
+      <h2>${htmlEscape(title)}</h2>
+      <table>
+        <thead><tr>
+          <th>Category</th><th>${title === "SIZE-WISE SUMMARY" ? "Size" : "Grade"}</th>
+          <th>Opening</th><th>Production</th><th>Purchase</th><th>Sale</th>
+          <th>Transfer net</th><th>Weight loss</th><th>Closing</th>
+        </tr></thead>
+        <tbody>
+          ${body}
+          <tr class="total">
+            <td colspan="2">TOTAL</td>
+            <td class="n">${num(sum("opening_mt"))}</td>
+            <td class="n">${num(sum("production_mt"))}</td>
+            <td class="n">${num(sum("purchase_mt"))}</td>
+            <td class="n">${num(sum("sale_mt"))}</td>
+            <td class="n">${num(sum("transfer_net_mt"))}</td>
+            <td class="n">${num(sum("weight_loss_mt"))}</td>
+            <td class="n">${num(sum("closing_mt"))}</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
   };
 
   const exportPdf = async () => {
     if (!report) return;
 
     try {
-      const bodyRows = rows.map((r) => `
+      const itemRows = rows.map(r => `
         <tr>
           <td>${htmlEscape(r.size_label)}</td>
           <td>${htmlEscape(r.grade)}</td>
@@ -262,28 +470,34 @@ function ReportScreen() {
         </tr>
       `).join("");
 
-      const categoryRows = categories.map((c) => `
-        <tr>
-          <td>${htmlEscape(CATEGORY_LABELS[c])}</td>
-          <td class="n">${num(totals[c])}</td>
-        </tr>
+      const categoryRows = categories.map(c => `
+        <tr><td>${htmlEscape(CATEGORY_LABELS[c])}</td><td class="n">${num(totals[c])}</td></tr>
       `).join("");
 
       const html = `
+        <!doctype html>
         <html>
         <head>
+          <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>MILLSTOCK Historical Stock Report</title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 18px; color: #111; }
-            h1 { font-size: 20px; margin-bottom: 4px; }
-            .sub { font-size: 11px; margin-bottom: 14px; }
-            .warning { padding: 9px; border: 1px solid #a16207; margin: 12px 0; font-size: 11px; }
-            table { border-collapse: collapse; width: 100%; font-size: 9px; margin: 12px 0; }
-            th, td { border: 1px solid #888; padding: 5px 4px; }
-            th { background: #eee; text-align: left; }
+            @page { size: A4 landscape; margin: 10mm; }
+            * { box-sizing: border-box; }
+            body { font-family: Arial, sans-serif; color: #111; font-size: 9px; }
+            h1 { font-size: 19px; margin: 0 0 5px; }
+            h2 { font-size: 13px; margin: 18px 0 7px; page-break-after: avoid; }
+            .sub { font-size: 10px; margin-bottom: 12px; }
+            .note { margin: 8px 0; font-size: 9px; }
+            .warning { padding: 8px; border: 1px solid #a16207; margin: 10px 0; }
+            table { border-collapse: collapse; width: 100%; margin: 7px 0 14px; font-size: 8px; }
+            th, td { border: 1px solid #888; padding: 4px 3px; }
+            th { background: #e8e8e8; text-align: left; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
             .n { text-align: right; white-space: nowrap; }
-            .total { font-weight: bold; background: #eee; }
-            .small { font-size: 10px; }
+            .total { font-weight: bold; background: #e5eaf1; }
+            .section { page-break-inside: auto; }
           </style>
         </head>
         <body>
@@ -291,95 +505,98 @@ function ReportScreen() {
           <div class="sub">Period: ${htmlEscape(toDMY(appliedFrom))} to ${htmlEscape(toDMY(appliedTo))}</div>
           ${
             report.ledger_reconciled
-              ? `<div class="small">Ledger reconciliation: Passed against current item balances.</div>`
-              : `<div class="warning">WARNING: ${report.unreconciled_item_count} item balance(s) do not reconcile with the transaction ledger. Historical figures require review.</div>`
+              ? `<div class="note">Ledger reconciliation: PASSED against current item balances.</div>`
+              : `<div class="warning">LEDGER RECONCILIATION WARNING: ${Number(report.unreconciled_item_count)} item balance(s) do not reconcile with the transaction ledger. Historical figures require review.</div>`
           }
-          <table>
-            <thead>
-              <tr>
+
+          <div class="section">
+            <h2>CATEGORY-WISE SUMMARY</h2>
+            <table>
+              <thead><tr><th>Category</th><th>Closing MT</th></tr></thead>
+              <tbody>
+                ${categoryRows}
+                <tr class="total"><td>GRAND TOTAL</td><td class="n">${num(grandTotal)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="section">${makeSummaryTable("SIZE-WISE SUMMARY", sizeSummary)}</div>
+          <div class="section">${makeSummaryTable("GRADE-WISE SUMMARY", gradeSummary)}</div>
+
+          <div class="section">
+            <h2>ITEM-WISE DETAILS (${rows.length} rows)</h2>
+            <table>
+              <thead><tr>
                 <th>Size</th><th>Grade</th><th>Category</th>
                 <th>Opening</th><th>Production</th><th>Purchase</th>
                 <th>Sale</th><th>Transfer net</th><th>Weight loss</th><th>Closing</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${bodyRows}
-              <tr class="total">
-                <td colspan="9">GRAND TOTAL</td>
-                <td class="n">${num(grandTotal)}</td>
-              </tr>
-            </tbody>
-          </table>
-          <h3>Category totals</h3>
-          <table>
-            <thead><tr><th>Category</th><th>Closing MT</th></tr></thead>
-            <tbody>
-              ${categoryRows}
-              <tr class="total"><td>GRAND TOTAL</td><td class="n">${num(grandTotal)}</td></tr>
-            </tbody>
-          </table>
-          <p class="small">${htmlEscape(report.ledger_note)}</p>
-          <p class="small">All quantities are in Metric Tonnes (MT).</p>
+              </tr></thead>
+              <tbody>
+                ${itemRows}
+                <tr class="total"><td colspan="9">GRAND TOTAL CLOSING</td><td class="n">${num(grandTotal)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">${htmlEscape(report.ledger_note)}</p>
+          <p class="note">All quantities are in Metric Tonnes (MT). Size-wise and grade-wise summaries are grouped separately within each category.</p>
         </body>
         </html>
       `;
 
-      const file = await Print.printToFileAsync({
-        html,
-        base64: false,
-      });
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: "application/pdf",
-          dialogTitle: "Share MILLSTOCK PDF Report",
-        });
+      if (Platform.OS === "web") {
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+        Alert.alert(
+          "PDF report opened",
+          "The report has opened in a separate tab. Use your browser's Print option and select Save as PDF."
+        );
       } else {
-        Alert.alert("PDF created", file.uri);
+        const file = await Print.printToFileAsync({
+          html,
+          base64: false,
+        });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(file.uri, {
+            mimeType: "application/pdf",
+            dialogTitle: "Share MILLSTOCK PDF Report",
+          });
+        } else {
+          Alert.alert("PDF created", file.uri);
+        }
       }
     } catch (error: any) {
-      Alert.alert(
-        "PDF export failed",
-        error?.message || "Please try again."
-      );
+      Alert.alert("PDF export failed", error?.message || "Please try again.");
     }
   };
 
-  const cell = (
-    value: string,
-    width: number,
-    align: "left" | "right" = "left"
-  ) => (
-    <Text
-      style={{
-        width,
-        paddingHorizontal: 6,
-        paddingVertical: 9,
-        color: colors.onSurface,
-        fontSize: 11,
-        textAlign: align,
-        borderBottomWidth: 1,
-        borderColor: colors.border,
-        fontVariant:
-          align === "right" ? ["tabular-nums"] : undefined,
-      }}
-    >
+  const cell = (value: string, width: number, align: "left" | "right" = "left") => (
+    <Text style={{
+      width,
+      paddingHorizontal: 6,
+      paddingVertical: 9,
+      color: colors.onSurface,
+      fontSize: 11,
+      textAlign: align,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+      fontVariant: align === "right" ? ["tabular-nums"] : undefined,
+    }}>
       {value}
     </Text>
   );
 
-  const renderRow = (
-    row: HistoricalStockRow,
-    index: number
-  ) => (
+  const renderItemRow = (row: HistoricalStockRow, index: number) => (
     <View
       key={`${row.item_id}-${index}`}
       style={{
         flexDirection: "row",
-        backgroundColor:
-          index % 2
-            ? colors.surfaceSecondary
-            : colors.surface,
+        backgroundColor: index % 2 ? colors.surfaceSecondary : colors.surface,
       }}
     >
       {cell(row.size_label, 112)}
@@ -396,428 +613,4 @@ function ReportScreen() {
   );
 
   const tableHeader = (
-    <View
-      style={{
-        flexDirection: "row",
-        backgroundColor: colors.surfaceInverse,
-      }}
-    >
-      {[
-        ["SIZE", 112],
-        ["GRADE", 72],
-        ["CATEGORY", 100],
-        ["OPENING", 82],
-        ["PRODUCTION", 82],
-        ["PURCHASE", 82],
-        ["SALE", 82],
-        ["TRANSFER NET", 82],
-        ["WEIGHT LOSS", 82],
-        ["CLOSING", 88],
-      ].map(([label, width]) => (
-        <Text
-          key={String(label)}
-          style={{
-            width: Number(width),
-            padding: 7,
-            color: colors.onSurfaceInverse,
-            fontSize: 10,
-            fontWeight: "900",
-          }}
-        >
-          {String(label)}
-        </Text>
-      ))}
-    </View>
-  );
-
-  const dateField = (
-    label: string,
-    value: string,
-    field: "from" | "to",
-    onChangeText: (value: string) => void
-  ) => (
-    <View style={{ flex: 1 }}>
-      <Text
-        style={{
-          fontSize: 11,
-          fontWeight: "800",
-          color: colors.muted,
-          marginBottom: 5,
-        }}
-      >
-        {label}
-      </Text>
-
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder="DD-MM-YYYY"
-        keyboardType="numbers-and-punctuation"
-        style={{
-          height: 44,
-          borderWidth: 1.5,
-          borderColor: colors.borderStrong,
-          paddingHorizontal: 9,
-          color: colors.onSurface,
-        }}
-      />
-
-      <View style={{ flexDirection: "row", gap: 5, marginTop: 6 }}>
-        <Pressable
-          onPress={() => changeDate(field, -1)}
-          style={{
-            flex: 1,
-            minHeight: 34,
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: colors.borderStrong,
-          }}
-        >
-          <Text style={{ color: colors.onSurface, fontWeight: "800" }}>
-            − 1 DAY
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => changeDate(field, 1)}
-          style={{
-            flex: 1,
-            minHeight: 34,
-            alignItems: "center",
-            justifyContent: "center",
-            borderWidth: 1,
-            borderColor: colors.borderStrong,
-          }}
-        >
-          <Text style={{ color: colors.onSurface, fontWeight: "800" }}>
-            + 1 DAY
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.surface }}>
-      <ScrollView
-        contentContainerStyle={{
-          paddingTop: insets.top + spacing.md,
-          paddingBottom: insets.bottom + 28,
-        }}
-      >
-        <View
-          style={{
-            paddingHorizontal: spacing.lg,
-            gap: spacing.md,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 28,
-              fontWeight: "900",
-              color: colors.onSurface,
-            }}
-          >
-            STOCK REPORTS
-          </Text>
-
-          <Text style={{ color: colors.muted, fontSize: font.sm }}>
-            Historical stock by individual item, size, grade and category.
-            All figures are in MT.
-          </Text>
-
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            {dateField("FROM (DD-MM-YYYY)", from, "from", setFrom)}
-            {dateField("TO (DD-MM-YYYY)", to, "to", setTo)}
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {([
-              ["TODAY", "today"],
-              ["THIS MONTH", "month"],
-              ["FROM START", "all"],
-            ] as const).map(([label, kind]) => (
-              <Pressable
-                key={kind}
-                onPress={() => setQuickRange(kind)}
-                style={{
-                  flex: 1,
-                  minHeight: 38,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  borderWidth: 1,
-                  borderColor: colors.borderStrong,
-                  paddingHorizontal: 4,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 10,
-                    fontWeight: "800",
-                    color: colors.onSurface,
-                  }}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Pressable
-            onPress={() => applyRange()}
-            style={{
-              minHeight: 46,
-              backgroundColor: colors.brandPrimary,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text
-              style={{
-                color: colors.onBrandPrimary,
-                fontWeight: "900",
-              }}
-            >
-              GENERATE REPORT
-            </Text>
-          </Pressable>
-
-          {reportQuery.isFetching && (
-            <View style={{ padding: 20, alignItems: "center" }}>
-              <ActivityIndicator size="large" color={colors.brand} />
-              <Text style={{ color: colors.muted, marginTop: 10 }}>
-                Preparing historical stock report...
-              </Text>
-            </View>
-          )}
-
-          {reportQuery.isError && (
-            <View
-              style={{
-                padding: 12,
-                borderWidth: 1,
-                borderColor: colors.error,
-              }}
-            >
-              <Text style={{ color: colors.error, fontWeight: "800" }}>
-                Report could not be loaded
-              </Text>
-              <Text style={{ color: colors.onSurface, marginTop: 5 }}>
-                {(reportQuery.error as Error).message}
-              </Text>
-              <Pressable
-                onPress={() => reportQuery.refetch()}
-                style={{ marginTop: 10 }}
-              >
-                <Text
-                  style={{
-                    color: colors.brandPrimary,
-                    fontWeight: "800",
-                  }}
-                >
-                  RETRY
-                </Text>
-              </Pressable>
-            </View>
-          )}
-
-          {report && (
-            <>
-              <View
-                style={{
-                  padding: 12,
-                  borderWidth: 1,
-                  borderColor: report.ledger_reconciled
-                    ? colors.success
-                    : colors.error,
-                  gap: 5,
-                }}
-              >
-                <Text
-                  style={{
-                    fontWeight: "900",
-                    color: report.ledger_reconciled
-                      ? colors.success
-                      : colors.error,
-                  }}
-                >
-                  {report.ledger_reconciled
-                    ? "LEDGER RECONCILIATION PASSED"
-                    : "LEDGER RECONCILIATION WARNING"}
-                </Text>
-                <Text style={{ color: colors.onSurface, fontSize: 12 }}>
-                  {report.ledger_note}
-                </Text>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>
-                  Current total stock: {num(report.current_stock_mt)} MT
-                </Text>
-              </View>
-
-              <Text
-                style={{
-                  fontSize: 16,
-                  fontWeight: "900",
-                  color: colors.onSurface,
-                }}
-              >
-                CATEGORY CLOSING TOTALS
-              </Text>
-
-              {categories.map((c) => (
-                <View
-                  key={c}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingVertical: 8,
-                    borderBottomWidth: 1,
-                    borderColor: colors.border,
-                  }}
-                >
-                  <Text style={{ color: colors.onSurface, fontWeight: "700" }}>
-                    {CATEGORY_LABELS[c]}
-                  </Text>
-                  <Text
-                    style={{
-                      color: colors.onSurface,
-                      fontWeight: "800",
-                      fontVariant: ["tabular-nums"],
-                    }}
-                  >
-                    {num(totals[c])} MT
-                  </Text>
-                </View>
-              ))}
-
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  paddingVertical: 12,
-                  borderTopWidth: 2,
-                  borderColor: colors.onSurface,
-                }}
-              >
-                <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
-                  COMPLETE STOCK TOTAL
-                </Text>
-                <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
-                  {num(grandTotal)} MT
-                </Text>
-              </View>
-
-              <Text
-                style={{
-                  color: colors.onSurface,
-                  fontSize: 16,
-                  fontWeight: "900",
-                  marginTop: 10,
-                }}
-              >
-                ITEM-WISE DETAILS ({rows.length} rows)
-              </Text>
-
-              <Text style={{ color: colors.muted, fontSize: 11 }}>
-                Non-zero closing balances and negative balances are included.
-                Scroll the table horizontally for all columns and vertically
-                through the items. The header remains fixed.
-              </Text>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator
-                nestedScrollEnabled
-              >
-                <ScrollView
-                  style={{ maxHeight: 460 }}
-                  nestedScrollEnabled
-                  stickyHeaderIndices={[0]}
-                  showsVerticalScrollIndicator
-                >
-                  {tableHeader}
-
-                  {rows.map(renderRow)}
-
-                  {!rows.length && (
-                    <Text style={{ padding: 18, color: colors.muted }}>
-                      No non-zero stock rows for this period.
-                    </Text>
-                  )}
-
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      backgroundColor: colors.surfaceSecondary,
-                    }}
-                  >
-                    {cell("GRAND TOTAL", 366)}
-                    {cell(num(grandTotal), 88, "right")}
-                  </View>
-                </ScrollView>
-              </ScrollView>
-
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 10,
-                  marginTop: 10,
-                }}
-              >
-                <Pressable
-                  onPress={exportExcel}
-                  disabled={excelLoading}
-                  style={{
-                    flex: 1,
-                    minHeight: 46,
-                    justifyContent: "center",
-                    alignItems: "center",
-                    backgroundColor: colors.brandPrimary,
-                    opacity: excelLoading ? 0.65 : 1,
-                  }}
-                >
-                  {excelLoading ? (
-                    <ActivityIndicator color={colors.onBrandPrimary} />
-                  ) : (
-                    <Text
-                      style={{
-                        color: colors.onBrandPrimary,
-                        fontWeight: "900",
-                      }}
-                    >
-                      EXPORT EXCEL
-                    </Text>
-                  )}
-                </Pressable>
-
-                <Pressable
-                  onPress={exportPdf}
-                  style={{
-                    flex: 1,
-                    minHeight: 46,
-                    justifyContent: "center",
-                    alignItems: "center",
-                    borderWidth: 1.5,
-                    borderColor: colors.onSurface,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: colors.onSurface,
-                      fontWeight: "900",
-                    }}
-                  >
-                    EXPORT PDF
-                  </Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-export default ReportScreen;
-
+    <View style={{ flexDirection: "row", backgroundColor
