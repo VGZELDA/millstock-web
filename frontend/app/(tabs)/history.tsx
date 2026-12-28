@@ -755,6 +755,52 @@ const useStyles = makeStyles((c) => ({
     paddingVertical: spacing.md
   },
   outlineBtnText: { fontWeight: "800", color: c.onSurface },
+    transferSummary: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: c.border
+  },
+  transferSummaryTitle: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: c.onSurface,
+    letterSpacing: 0.7,
+    marginBottom: spacing.sm
+  },
+  transferTotalsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm
+  },
+  transferTotalCard: {
+    minWidth: 125,
+    borderWidth: 1,
+    borderColor: c.borderStrong,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
+  },
+  transferTotalLabel: {
+    fontSize: 10,
+    fontWeight: "900",
+    color: c.onSurfaceTertiary
+  },
+  transferTotalValue: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: c.onSurface,
+    marginTop: 3
+  },
+  transferTotalCount: {
+    fontSize: 10,
+    color: c.muted,
+    marginTop: 2
+  },
+  transferNoData: {
+    fontSize: font.sm,
+    color: c.muted
+  },
 }));
 
 export default HistoryScreen;
