@@ -1147,17 +1147,9 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
             ) if v
         }
 
-    if category:
-        # Include transfers entering the selected destination category.
-        conditions.append({
-            "$or": [
-                {"category": category},
-                {
-                    "type": "transfer",
-                    "to_category": category
-                }
-            ]
-        })
+        if category:
+        # Filter transactions and transfers by their source category.
+        query["category"] = category
 
     if grade:
         query["grade_key"] = gkey(grade)
