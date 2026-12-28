@@ -16,7 +16,7 @@ import { useCan } from "@/src/perms";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
 type TxnSummary = Record<string, { count: number; total_mt: number | null }> & {
-  transfer_by_category?: Record<
+  transfer_by_destination?: Record<
     string,
     { count: number; total_mt: number }
   >;
