@@ -1121,6 +1121,7 @@ async def transfer_stock(item_id: str, body: TransferIn, user: User = Depends(ne
 
 
 
+
 def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[str], date_to: Optional[str],
               category: Optional[str], grade: Optional[str], q: Optional[str]) -> dict:
     query: dict = {}
@@ -1147,9 +1148,16 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
             ) if v
         }
 
-        if category:
-        # Filter transactions and transfers by their source category.
-        query["category"] = category
+    if category:
+        conditions.append({
+            "$or": [
+                {"category": category},
+                {
+                    "type": "transfer",
+                    "to_category": category
+                }
+            ]
+        })
 
     if grade:
         query["grade_key"] = gkey(grade)
@@ -1165,6 +1173,7 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
         query["$and"] = conditions
 
     return query
+
 
 
 
