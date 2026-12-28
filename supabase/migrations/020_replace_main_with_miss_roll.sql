@@ -1,32 +1,34 @@
 
--- MILLSTOCK migration 020
--- Replace MAIN with MISS ROLL in transfer destination totals.
--- Does not modify any stock or transaction records.
+BEGIN;
 
-begin;
-
-do $$
-declare
+DO $$
+DECLARE
   fn text;
   updated_fn text;
-begin
+  old_code text :=
+    'unnest(array[''main'',''end_cutting'',''under_over''])';
+  new_code text :=
+    'unnest(array[''miss_roll'',''end_cutting'',''under_over''])';
+BEGIN
   fn := pg_get_functiondef(
     'public.millstock_api(uuid,uuid,text,text,jsonb,jsonb,text)'::regprocedure
   );
 
-  updated_fn := regexp_replace(
-    fn,
-    'unnest[[:space:]]*\([[:space:]]*ARRAY[[:space:]]*\[[^]]*''main''[^]]*''end_cutting''[^]]*''under_over''[^]]*\][[:space:]]*\)',
-    'unnest(ARRAY[''miss_roll''::text, ''end_cutting''::text, ''under_over''::text])'
-  );
+  IF position(old_code IN fn) = 0 THEN
+    RAISE EXCEPTION 'Expected destination code not found. No changes made.';
+  END IF;
 
-  if updated_fn = fn then
-    raise exception 'Could not find the existing destination list. No changes applied.';
-  end if;
+  updated_fn := replace(fn, old_code, new_code);
 
-  execute updated_fn;
-end $$;
+  IF updated_fn = fn THEN
+    RAISE EXCEPTION 'Replacement failed. No changes made.';
+  END IF;
 
-notify pgrst, 'reload schema';
+  EXECUTE updated_fn;
 
-commit;
+  RAISE NOTICE 'MISS ROLL destination correction applied.';
+END $$;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;
