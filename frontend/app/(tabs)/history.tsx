@@ -423,7 +423,7 @@ function HistoryScreen() {
 
             <View style={styles.transferTotalsRow}>
               {Object.entries(
-                summary.data?.transfer_by_category ?? {}
+                summary.data?.transfer_by_destination ?? {}
               ).map(([destination, value]) => (
                 <View
                   key={destination}
@@ -450,7 +450,7 @@ function HistoryScreen() {
               ))}
 
               {Object.keys(
-                summary.data?.transfer_by_category ?? {}
+                summary.data?.transfer_by_destination ?? {}
               ).length === 0 && (
                 <Text style={styles.transferNoData}>
                   No transfer totals for these filters
