@@ -1120,27 +1120,60 @@ async def transfer_stock(item_id: str, body: TransferIn, user: User = Depends(ne
     }
 
 
+
 def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[str], date_to: Optional[str],
               category: Optional[str], grade: Optional[str], q: Optional[str]) -> dict:
     query: dict = {}
+    conditions: list = []
+
     if item_id:
-        query["$or"] = [{"item_id": item_id}, {"to_item_id": item_id}]
+        conditions.append({
+            "$or": [
+                {"item_id": item_id},
+                {"to_item_id": item_id}
+            ]
+        })
+
     if type:
         query["type"] = type
+
     if date_from or date_to:
         check_date(date_from)
         check_date(date_to)
-        query["date"] = {k: v for k, v in (("$gte", date_from), ("$lte", date_to)) if v}
+        query["date"] = {
+            k: v for k, v in (
+                ("$gte", date_from),
+                ("$lte", date_to)
+            ) if v
+        }
+
     if category:
-        query["category"] = category
+        # Include transfers entering the selected destination category.
+        conditions.append({
+            "$or": [
+                {"category": category},
+                {
+                    "type": "transfer",
+                    "to_category": category
+                }
+            ]
+        })
+
     if grade:
         query["grade_key"] = gkey(grade)
+
     if q:
-        # size_label looks like "1250 x 8 mm"; match ignoring spaces / separators
         nums = re.findall(r"\d+(?:\.\d+)?", q)
         if nums:
-            query["size_label"] = {"$regex": r"^" + r"\D+".join(re.escape(n) for n in nums)}
+            query["size_label"] = {
+                "$regex": r"^" + r"\D+".join(re.escape(n) for n in nums)
+            }
+
+    if conditions:
+        query["$and"] = conditions
+
     return query
+
 
 
 @api_router.get("/transactions", response_model=List[Transaction])
