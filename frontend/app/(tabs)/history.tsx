@@ -15,7 +15,13 @@ import { usesNativeTabs } from "@/src/navigation";
 import { useCan } from "@/src/perms";
 import { font, makeStyles, spacing, useTheme } from "@/src/theme";
 
-type TxnSummary = Record<string, { count: number; total_mt: number | null }>;
+type TxnSummary = Record<string, { count: number; total_mt: number | null }> & {
+  transfer_by_category?: Record<
+    string,
+    { count: number; total_mt: number }
+  >;
+};
+
 const CAT_SHORT: Record<Category, string> = { main: "MAIN", end_cutting: "END CUT", under_over: "UNDER/OVER", miss_roll: "MISS ROLL" };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
