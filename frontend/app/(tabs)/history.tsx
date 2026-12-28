@@ -415,6 +415,50 @@ function HistoryScreen() {
             );
           })}
         </ScrollView>
+                {type === "transfer" && (
+          <View style={styles.transferSummary}>
+            <Text style={styles.transferSummaryTitle}>
+              TRANSFER DESTINATION TOTALS
+            </Text>
+
+            <View style={styles.transferTotalsRow}>
+              {Object.entries(
+                summary.data?.transfer_by_category ?? {}
+              ).map(([destination, value]) => (
+                <View
+                  key={destination}
+                  style={styles.transferTotalCard}
+                >
+                  <Text style={styles.transferTotalLabel}>
+                    {destination === "end_cutting"
+                      ? "END CUTTING"
+                      : destination === "under_over"
+                      ? "UNDER/OVER"
+                      : destination === "main"
+                      ? "MAIN"
+                      : destination.toUpperCase().replace(/_/g, " ")}
+                  </Text>
+
+                  <Text style={styles.transferTotalValue}>
+                    {fmtMT(value.total_mt)} MT
+                  </Text>
+
+                  <Text style={styles.transferTotalCount}>
+                    {value.count} entries
+                  </Text>
+                </View>
+              ))}
+
+              {Object.keys(
+                summary.data?.transfer_by_category ?? {}
+              ).length === 0 && (
+                <Text style={styles.transferNoData}>
+                  No transfer totals for these filters
+                </Text>
+              )}
+            </View>
+          </View>
+        )}
       </View>
 
       {q.isLoading ? (
