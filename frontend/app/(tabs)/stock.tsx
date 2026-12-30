@@ -137,7 +137,9 @@ function StockScreen() {
     setExporting(true);
 
     try {
-      await exportStockExcel(closingDate);
+      // Pass closing date for stock calculation and entered date
+      // for the Excel heading.
+      await exportStockExcel(closingDate, isoDate);
       setShowExportDate(false);
     } catch (e: any) {
       toast(e?.message ?? "Could not create Excel", "error");
