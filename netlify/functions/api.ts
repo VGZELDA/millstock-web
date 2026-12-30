@@ -559,9 +559,75 @@ export default async function handler(
 
     // Historical stock report in JSON format.
     if (
-      path === "/stock/report" &&
-      request.method === "GET"
-    ) {
+  path === "/stock/export.xlsx" &&
+  request.method === "GET"
+) {
+  const date = url.searchParams.get("date");
+
+  assert(
+    date && /^\d{4}-\d{2}-\d{2}$/.test(date),
+    "Select a valid stock date."
+  );
+
+  const selectedDate = new Date(`${date}T00:00:00Z`);
+
+  assert(
+    !Number.isNaN(selectedDate.getTime()) &&
+      selectedDate.toISOString().slice(0, 10) === date,
+    "Invalid stock date."
+  );
+
+  const { data, error } = await db.rpc("ms_stock_report", {
+    p_user_id: identity.user.id,
+    p_session_id: sessionId,
+    p_date_from: "2026-10-27",
+    p_date_to: date,
+  });
+
+  if (error?.code === "PGRST202") {
+    throw new HttpError(
+      503,
+      "Historical stock report setup is incomplete. Apply migration 018."
+    );
+  }
+
+  check(error);
+
+  assert(
+    data && Array.isArray(data.rows),
+    "Historical stock calculation returned invalid data.",
+    500
+  );
+
+  const items: Stock[] = data.rows.map((r: any) => ({
+    item_id: r.item_id,
+    width: Number(r.width),
+    thickness: Number(r.thickness),
+    length: r.length == null ? null : Number(r.length),
+    grade: r.grade,
+    category: r.category,
+    weight_mt: Number(r.closing_mt || 0),
+  }));
+
+  const [year, month, day] = date.split("-");
+  const displayDate = `${day}-${month}-${year}`;
+
+  const buffer = await stockExcel(
+    items,
+    timezone,
+    displayDate
+  );
+
+  return new Response(new Uint8Array(buffer), {
+    headers: {
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition":
+        `attachment; filename="Stock_Statement_${displayDate}.xlsx"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
       const dateFrom = url.searchParams.get("date_from");
       const dateTo = url.searchParams.get("date_to");
 
