@@ -171,7 +171,7 @@ const LETTER_GRADES = new Set([
 const unusual = (grade: string) =>
   !/\d/.test(gradeKey(grade)) && !LETTER_GRADES.has(gradeKey(grade));
 
-export async function stockExcel(items: Stock[], timezone: string) {
+export async function stockExcel(items: Stock[], timezone: string, asOfDate?: string) {
   const totals = Object.fromEntries(
     ["main", "end_cutting", "under_over", "miss_roll"].map(c => [
       c,
@@ -211,12 +211,13 @@ export async function stockExcel(items: Stock[], timezone: string) {
   sheet.getCell(1, 1).value = "STOCK STATEMENT";
 
   sheet.mergeCells(2, 1, 2, blocks * 4 - 1);
-  sheet.getCell(2, 1).value =
-    `As on ${new Intl.DateTimeFormat("en-GB", {
-      timeZone: timezone,
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date())}`;
+  sheet.getCell(2, 1).value = asOfDate
+    ? `As on ${asOfDate}`
+    : `As on ${new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        dateStyle: "short",
+        timeStyle: "short",
+      }).format(new Date())}`;
 
   const summary: [string, number][] = [
     ["MAIN STOCK", totals.main],
@@ -937,4 +938,3 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
 
   return Buffer.from(await book.xlsx.writeBuffer());
 }
-
