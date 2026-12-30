@@ -1,4 +1,3 @@
-
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -119,6 +118,30 @@ async function body(request: Request) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(400, "Invalid JSON request.");
   }
+}
+
+function validISODate(value: string | null): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsed = new Date(`${value}T00:00:00Z`);
+
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  );
+}
+
+function nextISODate(value: string): string {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  parsed.setUTCDate(parsed.getUTCDate() + 1);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function displayDate(value: string): string {
+  const [year, month, day] = value.split("-");
+  return `${day}-${month}-${year}`;
 }
 
 export default async function handler(
@@ -557,36 +580,58 @@ export default async function handler(
       return json({ temp_password: temporary });
     }
 
-    // Export closing stock as at the selected date.
+    // ============================================================
+    // Stock Excel export: opening stock statement
+    //
+    // The date entered by the user is the OPENING date.
+    // The stock quantity is the closing balance of the previous day.
+    //
+    // Special baseline:
+    // Opening date 27-10-2026 means baseline stock as at 26-10-2026.
+    // Migration 018 stores this baseline as opening transactions dated
+    // 27-10-2026. Therefore use opening_mt, not closing_mt, for this case.
+    // ============================================================
+
     if (
       path === "/stock/export.xlsx" &&
       request.method === "GET"
     ) {
       const date = url.searchParams.get("date");
+      const openingDate = url.searchParams.get("opening_date");
 
       assert(
-        date && /^\d{4}-\d{2}-\d{2}$/.test(date),
-        "Select a valid stock date."
-      );
-
-      const selectedDate = new Date(`${date}T00:00:00Z`);
-
-      assert(
-        !Number.isNaN(selectedDate.getTime()) &&
-          selectedDate.toISOString().slice(0, 10) === date,
-        "Invalid stock date."
+        validISODate(date),
+        "Select a valid stock closing date."
       );
 
       assert(
-        date >= "2026-10-27",
-        "Stock reporting starts from 27-10-2026."
+        validISODate(openingDate),
+        "Select a valid opening stock date."
       );
+
+      assert(
+        openingDate >= "2026-10-27",
+        "Opening stock reporting starts from 27-10-2026."
+      );
+
+      assert(
+        nextISODate(date) === openingDate,
+        "The opening date must be one day after the stock closing date."
+      );
+
+      const isBaseline = openingDate === "2026-10-27";
+
+      // The RPC does not permit p_date_from before 27-10-2026.
+      // For the baseline, request the first reporting day and read
+      // opening_mt, which contains the fixed-date opening imports only.
+      //
+      // For later dates, read closing_mt as at the selected date.
 
       const { data, error } = await db.rpc("ms_stock_report", {
         p_user_id: identity.user.id,
         p_session_id: sessionId,
         p_date_from: "2026-10-27",
-        p_date_to: date,
+        p_date_to: isBaseline ? "2026-10-27" : date,
       });
 
       if (error?.code === "PGRST202") {
@@ -604,27 +649,40 @@ export default async function handler(
         500
       );
 
-      const items: Stock[] = data.rows.map((r: any) => ({
-        item_id: r.item_id,
-        width: Number(r.width),
-        thickness: Number(r.thickness),
-        length: r.length == null ? null : Number(r.length),
-        grade: r.grade,
-        category: r.category,
-        weight_mt: Number(r.closing_mt || 0),
-      }));
+      const items: Stock[] = data.rows
+        .map((r: any) => ({
+          item_id: r.item_id,
+          width: Number(r.width),
+          thickness: Number(r.thickness),
+          length: r.length == null ? null : Number(r.length),
+          grade: r.grade,
+          category: r.category,
 
-      const [year, month, day] = date.split("-");
-      const displayDate = `${day}-${month}-${year}`;
+          // Baseline: opening_mt is the original opening stock.
+          // Later dates: closing_mt is the previous day's closing stock.
+          weight_mt: Number(
+            isBaseline ? r.opening_mt || 0 : r.closing_mt || 0
+          ),
+        }))
+        // Do not include zero-stock items in the Excel statement.
+        .filter((item) => Math.abs(item.weight_mt) > 0.0005);
 
-      const buffer = await stockExcel(items, timezone, displayDate);
+      const closingDisplayDate = displayDate(date);
+      const openingDisplayDate = displayDate(openingDate);
+
+      const buffer = await stockExcel(
+        items,
+        timezone,
+        closingDisplayDate,
+        openingDisplayDate
+      );
 
       return new Response(new Uint8Array(buffer), {
         headers: {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition":
-            `attachment; filename="Stock_Statement_${displayDate}.xlsx"`,
+            `attachment; filename="Stock_Statement_${openingDisplayDate}.xlsx"`,
           "Cache-Control": "no-store",
         },
       });
