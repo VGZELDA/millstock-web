@@ -1,4 +1,3 @@
-
 import ExcelJS from "exceljs";
 import { assert, category, gradeKey, sizeLabel } from "./validation.js";
 import { canonicalSize } from "../../frontend/src/utils/size.js";
@@ -171,7 +170,12 @@ const LETTER_GRADES = new Set([
 const unusual = (grade: string) =>
   !/\d/.test(gradeKey(grade)) && !LETTER_GRADES.has(gradeKey(grade));
 
-export async function stockExcel(items: Stock[], timezone: string, asOfDate?: string) {
+export async function stockExcel(
+  items: Stock[],
+  timezone: string,
+  asOfDate?: string,
+  openingDate?: string
+) {
   const totals = Object.fromEntries(
     ["main", "end_cutting", "under_over", "miss_roll"].map(c => [
       c,
@@ -196,6 +200,10 @@ export async function stockExcel(items: Stock[], timezone: string, asOfDate?: st
 
   const book = new ExcelJS.Workbook();
 
+  book.creator = "MILLSTOCK";
+  book.subject = "Opening Stock Statement";
+  book.title = "MILLSTOCK Opening Stock Statement";
+
   const sheet = book.addWorksheet("Stock", {
     pageSetup: {
       paperSize: 9,
@@ -207,17 +215,46 @@ export async function stockExcel(items: Stock[], timezone: string, asOfDate?: st
     properties: { defaultRowHeight: 18 },
   });
 
-  sheet.mergeCells(1, 1, 1, blocks * 4 - 1);
+  const lastColumn = blocks * 4 - 1;
+
+  // Heading
+  sheet.mergeCells(1, 1, 1, lastColumn);
   sheet.getCell(1, 1).value = "STOCK STATEMENT";
 
-  sheet.mergeCells(2, 1, 2, blocks * 4 - 1);
-  sheet.getCell(2, 1).value = asOfDate
-    ? `As on ${asOfDate}`
-    : `As on ${new Intl.DateTimeFormat("en-GB", {
-        timeZone: timezone,
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(new Date())}`;
+  sheet.mergeCells(2, 1, 2, lastColumn);
+  sheet.getCell(2, 1).value = "OPENING";
+
+  sheet.mergeCells(3, 1, 3, lastColumn);
+
+  const displayOpeningDate = openingDate
+    ? openingDate.split("-").reverse().join("-")
+    : asOfDate
+      ? asOfDate
+      : new Intl.DateTimeFormat("en-GB", {
+          timeZone: timezone,
+          dateStyle: "short",
+          timeStyle: "short",
+        }).format(new Date());
+
+  sheet.getCell(3, 1).value = `As on ${displayOpeningDate}`;
+
+  [1, 2, 3].forEach(rowNumber => {
+    const cell = sheet.getCell(rowNumber, 1);
+    cell.alignment = {
+      horizontal: "center",
+      vertical: "middle",
+    };
+    cell.font = {
+      name: "Arial",
+      bold: true,
+      size: rowNumber === 1 ? 16 : rowNumber === 2 ? 13 : 11,
+      color: { argb: "FF000000" },
+    };
+  });
+
+  sheet.getRow(1).height = 25;
+  sheet.getRow(2).height = 21;
+  sheet.getRow(3).height = 20;
 
   const summary: [string, number][] = [
     ["MAIN STOCK", totals.main],
@@ -228,20 +265,22 @@ export async function stockExcel(items: Stock[], timezone: string, asOfDate?: st
   ];
 
   summary.forEach(([label, weight], index) => {
-    sheet.mergeCells(index + 4, 1, index + 4, 2);
-    sheet.getCell(index + 4, 1).value = label;
-    sheet.getCell(index + 4, 3).value = weight;
-    sheet.getCell(index + 4, 3).numFmt = "0.000";
+    const rowNumber = index + 5;
+
+    sheet.mergeCells(rowNumber, 1, rowNumber, 2);
+    sheet.getCell(rowNumber, 1).value = label;
+    sheet.getCell(rowNumber, 3).value = weight;
+    sheet.getCell(rowNumber, 3).numFmt = "0.000";
   });
 
-  sheet.getCell(9, 1).value = `MAIN STOCK DETAILS (${main.length} sizes)`;
+  sheet.getCell(10, 1).value = `MAIN STOCK DETAILS (${main.length} sizes)`;
 
   for (let block = 0; block < blocks; block++) {
     const col = block * 4 + 1;
 
     ["SIZE (W x T x L)", "GRADE", "MT"].forEach((label, k) => {
-      sheet.getCell(10, col + k).value = label;
-      sheet.getCell(10, col + k).fill = {
+      sheet.getCell(11, col + k).value = label;
+      sheet.getCell(11, col + k).fill = {
         type: "pattern",
         pattern: "solid",
         fgColor: { argb: "FFD9D9D9" },
@@ -249,7 +288,7 @@ export async function stockExcel(items: Stock[], timezone: string, asOfDate?: st
     });
 
     main.slice(block * per, (block + 1) * per).forEach((item, index, chunk) => {
-      const row = 11 + index;
+      const row = 12 + index;
 
       [sizeLabel(item), item.grade, Number(item.weight_mt)].forEach((value, k) => {
         const cell = sheet.getCell(row, col + k);
@@ -301,14 +340,35 @@ export async function stockExcel(items: Stock[], timezone: string, asOfDate?: st
       : { left: thin, right: thin, top: thin, bottom: thin };
   }));
 
+  // Reapply heading fonts after the general row styling.
   sheet.getCell(1, 1).font = {
+    name: "Arial",
     bold: true,
     size: 16,
     color: { argb: "FF000000" },
   };
+  sheet.getCell(2, 1).font = {
+    name: "Arial",
+    bold: true,
+    size: 13,
+    color: { argb: "FF000000" },
+  };
+  sheet.getCell(3, 1).font = {
+    name: "Arial",
+    bold: true,
+    size: 11,
+    color: { argb: "FF000000" },
+  };
+
+  sheet.getCell(10, 1).font = {
+    name: "Arial",
+    bold: true,
+    size: 11,
+    color: { argb: "FF000000" },
+  };
 
   sheet.pageSetup.printArea =
-    `A1:${sheet.getColumn(blocks * 4 - 1).letter}${Math.max(10, 10 + per)}`;
+    `A1:${sheet.getColumn(lastColumn).letter}${Math.max(11, 11 + per)}`;
 
   return Buffer.from(await book.xlsx.writeBuffer());
 }
@@ -847,29 +907,29 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   sheet.pageSetup.printArea = `A1:J${Math.max(totalRow, 8)}`;
 
   // 2. CATEGORY SUMMARY
-  const summary = book.addWorksheet("Category Summary");
+  const categorySheet = book.addWorksheet("Category Summary");
 
-  summary.columns = [
+  categorySheet.columns = [
     { header: "CATEGORY", key: "category", width: 25 },
     { header: "CLOSING STOCK (MT)", key: "closing", width: 24 },
   ];
 
-  summary.mergeCells("A1:B1");
-  summary.getCell("A1").value = "MILLSTOCK — CATEGORY CLOSING TOTALS";
-  summary.getCell("A1").font = {
+  categorySheet.mergeCells("A1:B1");
+  categorySheet.getCell("A1").value = "MILLSTOCK — CATEGORY CLOSING TOTALS";
+  categorySheet.getCell("A1").font = {
     name: "Arial",
     size: 15,
     bold: true,
   };
-  summary.getCell("A1").alignment = { horizontal: "center" };
+  categorySheet.getCell("A1").alignment = { horizontal: "center" };
 
-  summary.mergeCells("A2:B2");
-  summary.getCell("A2").value =
+  categorySheet.mergeCells("A2:B2");
+  categorySheet.getCell("A2").value =
     `Period: ${report.date_from} to ${report.date_to}`;
 
-  summary.getRow(4).values = ["CATEGORY", "CLOSING STOCK (MT)"];
-  summary.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  summary.getRow(4).eachCell(cell => {
+  categorySheet.getRow(4).values = ["CATEGORY", "CLOSING STOCK (MT)"];
+  categorySheet.getRow(4).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  categorySheet.getRow(4).eachCell(cell => {
     cell.fill = {
       type: "pattern",
       pattern: "solid",
@@ -879,7 +939,7 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   });
 
   categories.forEach((item, index) => {
-    const row = summary.getRow(index + 5);
+    const row = categorySheet.getRow(index + 5);
     row.getCell(1).value = item.label;
     row.getCell(2).value = categoryTotals[item.key];
     row.getCell(2).numFmt = "#,##0.000;[Red]-#,##0.000";
@@ -889,12 +949,12 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
   });
 
   const summaryTotalRow = 5 + categories.length;
-  summary.getCell(summaryTotalRow, 1).value = "GRAND TOTAL";
-  summary.getCell(summaryTotalRow, 2).value = grandTotal;
-  summary.getCell(summaryTotalRow, 2).numFmt = "#,##0.000;[Red]-#,##0.000";
+  categorySheet.getCell(summaryTotalRow, 1).value = "GRAND TOTAL";
+  categorySheet.getCell(summaryTotalRow, 2).value = grandTotal;
+  categorySheet.getCell(summaryTotalRow, 2).numFmt = "#,##0.000;[Red]-#,##0.000";
 
-  summary.getRow(summaryTotalRow).font = { bold: true };
-  summary.getRow(summaryTotalRow).eachCell(cell => {
+  categorySheet.getRow(summaryTotalRow).font = { bold: true };
+  categorySheet.getRow(summaryTotalRow).eachCell(cell => {
     cell.border = {
       top: { style: "medium", color: { argb: "FF000000" } },
       bottom: thin,
@@ -903,24 +963,24 @@ export async function stockReportExcel(report: HistoricalStockExcelReport) {
     };
   });
 
-  summary.getCell(summaryTotalRow + 2, 1).value = "Ledger reconciliation";
-  summary.getCell(summaryTotalRow + 2, 2).value =
+  categorySheet.getCell(summaryTotalRow + 2, 1).value = "Ledger reconciliation";
+  categorySheet.getCell(summaryTotalRow + 2, 2).value =
     report.ledger_reconciled ? "PASSED" : "WARNING";
 
-  summary.getCell(summaryTotalRow + 3, 1).value =
+  categorySheet.getCell(summaryTotalRow + 3, 1).value =
     "Unreconciled item count";
-  summary.getCell(summaryTotalRow + 3, 2).value =
+  categorySheet.getCell(summaryTotalRow + 3, 2).value =
     Number(report.unreconciled_item_count || 0);
 
-  summary.getCell(summaryTotalRow + 4, 1).value =
+  categorySheet.getCell(summaryTotalRow + 4, 1).value =
     "Current stock total (MT)";
-  summary.getCell(summaryTotalRow + 4, 2).value =
+  categorySheet.getCell(summaryTotalRow + 4, 2).value =
     Number(report.current_stock_mt || 0);
-  summary.getCell(summaryTotalRow + 4, 2).numFmt =
+  categorySheet.getCell(summaryTotalRow + 4, 2).numFmt =
     "#,##0.000;[Red]-#,##0.000";
 
-  summary.getColumn(1).width = 28;
-  summary.getColumn(2).width = 24;
+  categorySheet.getColumn(1).width = 28;
+  categorySheet.getColumn(2).width = 24;
 
   // 3. SIZE-WISE SUMMARY
   addSummarySheet(
