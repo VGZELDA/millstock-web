@@ -8,12 +8,27 @@ import { API_BASE, getApiToken } from "@/src/api";
 const MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-export async function exportStockExcel(selectedDate: string) {
-  const [year, month, day] = selectedDate.split("-");
+/**
+ * Export the stock statement.
+ *
+ * selectedDate = closing stock date (previous day)
+ * openingDate  = date entered by the user
+ *
+ * Example:
+ * Opening date: 27-10-2026
+ * Closing date: 26-10-2026
+ */
+export async function exportStockExcel(
+  selectedDate: string,
+  openingDate: string
+) {
+  const [year, month, day] = openingDate.split("-");
   const name = `Stock_Statement_${day}-${month}-${year}.xlsx`;
 
   const url =
-    `${API_BASE}/stock/export.xlsx?date=${encodeURIComponent(selectedDate)}`;
+    `${API_BASE}/stock/export.xlsx?date=${encodeURIComponent(
+      selectedDate
+    )}&opening_date=${encodeURIComponent(openingDate)}`;
 
   const headers = {
     Authorization: `Bearer ${getApiToken()}`,
@@ -29,6 +44,7 @@ export async function exportStockExcel(selectedDate: string) {
 
     const href = URL.createObjectURL(await res.blob());
     const a = document.createElement("a");
+
     a.href = href;
     a.download = name;
     a.click();
@@ -38,7 +54,10 @@ export async function exportStockExcel(selectedDate: string) {
   }
 
   const dest = new File(Paths.cache, name);
-  if (dest.exists) dest.delete();
+
+  if (dest.exists) {
+    dest.delete();
+  }
 
   const file = await File.downloadFileAsync(url, dest, {
     headers,
