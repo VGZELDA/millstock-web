@@ -1,3 +1,4 @@
+
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { Tabs, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
@@ -15,7 +16,7 @@ export default function TabsLayout() {
   const { user, refreshUser } = useAuth();
   const can = useCan();
   const pathname = usePathname();
-  // Owner's permission changes take effect on the next screen change.
+
   useEffect(() => {
     refreshUser();
   }, [pathname, refreshUser]);
@@ -31,14 +32,17 @@ export default function TabsLayout() {
           <NativeTabs.Trigger.Icon sf="plus.circle.fill" />
           <NativeTabs.Trigger.Label>Add</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+
         <NativeTabs.Trigger name="stock" hidden={!showStock}>
           <NativeTabs.Trigger.Icon sf="shippingbox.fill" />
           <NativeTabs.Trigger.Label>Stock</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+
         <NativeTabs.Trigger name="history" hidden={!showHistory}>
           <NativeTabs.Trigger.Icon sf="clock.fill" />
           <NativeTabs.Trigger.Label>History</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+
         <NativeTabs.Trigger name="profile">
           <NativeTabs.Trigger.Icon sf="person.fill" />
           <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
@@ -60,45 +64,92 @@ export default function TabsLayout() {
           ...(Platform.OS === "web" ? { height: 64 } : {}),
         },
         tabBarItemStyle: { alignSelf: "center" },
-        tabBarLabelStyle: { fontWeight: "800", fontSize: 11, letterSpacing: 0.5 },
+        tabBarLabelStyle: {
+          fontWeight: "800",
+          fontSize: 11,
+          letterSpacing: 0.5,
+        },
       }}
     >
       <Tabs.Screen
         name="add"
         options={{
           title: "Add",
-          tabBarLabelStyle: { color: colors.error, fontWeight: "800", fontSize: 11, letterSpacing: 0.5 },
+          tabBarLabelStyle: {
+            color: colors.error,
+            fontWeight: "800",
+            fontSize: 11,
+            letterSpacing: 0.5,
+          },
           href: showAdd ? undefined : null,
           tabBarButtonTestID: "tab-add",
-          tabBarIcon: ({ size }) => <MaterialDesignIcons name="plus-circle-outline" color={colors.error} size={size} />,
+          tabBarIcon: ({ size }) => (
+            <MaterialDesignIcons
+              name="plus-circle-outline"
+              color={colors.error}
+              size={size}
+            />
+          ),
         }}
       />
+
       <Tabs.Screen
         name="stock"
         options={{
           title: "Stock",
           href: showStock ? undefined : null,
           tabBarButtonTestID: "tab-stock",
-          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="warehouse" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialDesignIcons
+              name="warehouse"
+              color={color}
+              size={size}
+            />
+          ),
         }}
       />
+
       <Tabs.Screen
         name="history"
         options={{
           title: "History",
           href: showHistory ? undefined : null,
           tabBarButtonTestID: "tab-history",
-          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="history" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialDesignIcons
+              name="history"
+              color={color}
+              size={size}
+            />
+          ),
         }}
       />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="reports"
+        options={{
+          href: null,
+        }}
+      />
+
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
           tabBarButtonTestID: "tab-profile",
-          tabBarIcon: ({ color, size }) => <MaterialDesignIcons name="account" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialDesignIcons
+              name="account"
+              color={color}
+              size={size}
+            />
+          ),
         }}
       />
     </Tabs>
   );
 }
+

@@ -1120,27 +1120,61 @@ async def transfer_stock(item_id: str, body: TransferIn, user: User = Depends(ne
     }
 
 
+
+
 def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[str], date_to: Optional[str],
               category: Optional[str], grade: Optional[str], q: Optional[str]) -> dict:
     query: dict = {}
+    conditions: list = []
+
     if item_id:
-        query["$or"] = [{"item_id": item_id}, {"to_item_id": item_id}]
+        conditions.append({
+            "$or": [
+                {"item_id": item_id},
+                {"to_item_id": item_id}
+            ]
+        })
+
     if type:
         query["type"] = type
+
     if date_from or date_to:
         check_date(date_from)
         check_date(date_to)
-        query["date"] = {k: v for k, v in (("$gte", date_from), ("$lte", date_to)) if v}
+        query["date"] = {
+            k: v for k, v in (
+                ("$gte", date_from),
+                ("$lte", date_to)
+            ) if v
+        }
+
     if category:
-        query["category"] = category
+        conditions.append({
+            "$or": [
+                {"category": category},
+                {
+                    "type": "transfer",
+                    "to_category": category
+                }
+            ]
+        })
+
     if grade:
         query["grade_key"] = gkey(grade)
+
     if q:
-        # size_label looks like "1250 x 8 mm"; match ignoring spaces / separators
         nums = re.findall(r"\d+(?:\.\d+)?", q)
         if nums:
-            query["size_label"] = {"$regex": r"^" + r"\D+".join(re.escape(n) for n in nums)}
+            query["size_label"] = {
+                "$regex": r"^" + r"\D+".join(re.escape(n) for n in nums)
+            }
+
+    if conditions:
+        query["$and"] = conditions
+
     return query
+
+
 
 
 @api_router.get("/transactions", response_model=List[Transaction])
@@ -1155,22 +1189,60 @@ async def list_transactions(item_id: Optional[str] = None, type: Optional[str] =
     return [Transaction(**t) for t in txns]
 
 
+
 @api_router.get("/transactions/summary")
 async def transactions_summary(date_from: Optional[str] = None, date_to: Optional[str] = None,
                                category: Optional[str] = None, grade: Optional[str] = None, q: Optional[str] = None,
                                user: User = Depends(need("view_history"))):
-    """Totals (count + MT) per entry type for the given filters (type filter not applied)."""
+    """Totals per entry type, plus transfer totals grouped by destination."""
+
     query = txn_query(None, None, date_from, date_to, category, grade, q)
-    out = {t: {"count": 0, "total_mt": 0.0} for t in ("production", "purchase", "sale", "transfer", "opening")}
-    async for t in db.transactions.find(query, {"_id": 0, "type": 1, "weight_mt": 1}):
-        if t.get("type") not in out:
+
+    out = {
+        t: {"count": 0, "total_mt": 0.0}
+        for t in ("production", "purchase", "sale", "transfer", "opening")
+    }
+
+    transfer_by_destination = {
+        c: {"count": 0, "total_mt": 0.0}
+        for c in CATEGORIES
+    }
+
+    async for t in db.transactions.find(
+        query,
+        {"_id": 0, "type": 1, "weight_mt": 1, "to_category": 1}
+    ):
+        ttype = t.get("type")
+        weight = float(t.get("weight_mt") or 0)
+
+        if ttype not in out:
             continue
-        out[t["type"]]["count"] += 1
-        out[t["type"]]["total_mt"] += t["weight_mt"]
+
+        out[ttype]["count"] += 1
+        out[ttype]["total_mt"] += weight
+
+        if ttype == "transfer":
+            destination = t.get("to_category")
+
+            if destination in transfer_by_destination:
+                transfer_by_destination[destination]["count"] += 1
+                transfer_by_destination[destination]["total_mt"] += weight
+
     for v in out.values():
         v["total_mt"] = r3(v["total_mt"])
-    out["all"] = {"count": sum(v["count"] for v in out.values()), "total_mt": None}
+
+    for v in transfer_by_destination.values():
+        v["total_mt"] = r3(v["total_mt"])
+
+    out["all"] = {
+        "count": sum(v["count"] for v in out.values()),
+        "total_mt": None
+    }
+
+    out["transfer_by_destination"] = transfer_by_destination
+
     return out
+
 
 
 async def get_txn_or_404(txn_id: str) -> dict:
