@@ -9,10 +9,11 @@ const MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /**
- * Export the stock statement.
+ * Export the opening stock statement.
  *
- * selectedDate = closing stock date (previous day)
- * openingDate  = date entered by the user
+ * selectedDate  = closing stock date (previous day)
+ * openingDate   = date entered by the user
+ * selectedGrades = selected grades; empty array means all grades
  *
  * Example:
  * Opening date: 27-10-2026
@@ -20,15 +21,21 @@ const MIME =
  */
 export async function exportStockExcel(
   selectedDate: string,
-  openingDate: string
+  openingDate: string,
+  selectedGrades: string[] = []
 ) {
   const [year, month, day] = openingDate.split("-");
   const name = `Stock_Statement_${day}-${month}-${year}.xlsx`;
 
+  const gradeQuery = selectedGrades.length
+    ? `&grades=${encodeURIComponent(selectedGrades.join("|"))}`
+    : "";
+
   const url =
     `${API_BASE}/stock/export.xlsx?date=${encodeURIComponent(
       selectedDate
-    )}&opening_date=${encodeURIComponent(openingDate)}`;
+    )}&opening_date=${encodeURIComponent(openingDate)}` +
+    gradeQuery;
 
   const headers = {
     Authorization: `Bearer ${getApiToken()}`,
@@ -74,3 +81,4 @@ export async function exportStockExcel(
     throw new Error("Sharing is not available on this device");
   }
 }
+
