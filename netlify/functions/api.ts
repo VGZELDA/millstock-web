@@ -764,6 +764,20 @@ const filteredItems = selectedGrades.length
       );
 
       const report = data as HistoricalStockExcelReport;
+      const category = url.searchParams.get("category");
+      const grade = (url.searchParams.get("grade") || "").trim().toLowerCase();
+      const sizeQuery = (url.searchParams.get("q") || "").trim().toLowerCase();
+
+      // Apply the same History row filters to the spreadsheet export.
+      if (category || grade || sizeQuery) {
+        report.rows = report.rows.filter((row) => {
+          if (category && row.category !== category) return false;
+          if (grade && String(row.grade || "").trim().toLowerCase() !== grade) return false;
+          if (sizeQuery && !String(row.size_label || "").toLowerCase().includes(sizeQuery)) return false;
+          return true;
+        });
+      }
+
       const buffer = await stockReportExcel(report);
 
       return new Response(new Uint8Array(buffer), {
