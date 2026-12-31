@@ -680,11 +680,11 @@ const filteredItems = selectedGrades.length
       const openingDisplayDate = displayDate(openingDate);
 
       const buffer = await stockExcel(
-        items,
-        timezone,
-        closingDisplayDate,
-        openingDisplayDate
-      );
+  filteredItems,
+  timezone,
+  closingDisplayDate,
+  openingDisplayDate
+);
 
       return new Response(new Uint8Array(buffer), {
         headers: {
