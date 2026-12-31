@@ -650,22 +650,31 @@ export default async function handler(
       );
 
       const items: Stock[] = data.rows
-        .map((r: any) => ({
-          item_id: r.item_id,
-          width: Number(r.width),
-          thickness: Number(r.thickness),
-          length: r.length == null ? null : Number(r.length),
-          grade: r.grade,
-          category: r.category,
+  .map((r: any) => ({
+    item_id: r.item_id,
+    width: Number(r.width),
+    thickness: Number(r.thickness),
+    length: r.length == null ? null : Number(r.length),
+    grade: r.grade,
+    category: r.category,
+    weight_mt: Number(
+      isBaseline ? r.opening_mt || 0 : r.closing_mt || 0
+    ),
+  }))
+  .filter((item) => Math.abs(item.weight_mt) > 0.0005);
 
-          // Baseline: opening_mt is the original opening stock.
-          // Later dates: closing_mt is the previous day's closing stock.
-          weight_mt: Number(
-            isBaseline ? r.opening_mt || 0 : r.closing_mt || 0
-          ),
-        }))
-        // Do not include zero-stock items in the Excel statement.
-        .filter((item) => Math.abs(item.weight_mt) > 0.0005);
+// Optional grade filter supplied by the Excel export screen.
+// No grades supplied means all grades.
+const selectedGrades = (url.searchParams.get("grades") || "")
+  .split("|")
+  .map((value) => value.trim().toUpperCase())
+  .filter(Boolean);
+
+const filteredItems = selectedGrades.length
+  ? items.filter((item) =>
+      selectedGrades.includes(String(item.grade ?? "").trim().toUpperCase())
+    )
+  : items;
 
       const closingDisplayDate = displayDate(date);
       const openingDisplayDate = displayDate(openingDate);
