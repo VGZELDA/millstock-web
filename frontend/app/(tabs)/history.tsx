@@ -211,7 +211,7 @@ function HistoryScreen() {
               if (grade) reportParams.grade = grade;
               if (size.trim()) reportParams.size = size.trim();
               if (type) reportParams.type = type;
-              router.push({ pathname: "/reports", params: reportParams });
+              router.push({ pathname: "/(tabs)/reports", params: reportParams });
             }}
             style={[styles.filterBtn, { marginLeft: 8 }]}
             hitSlop={6}
