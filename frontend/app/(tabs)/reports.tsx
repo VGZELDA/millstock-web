@@ -1,6 +1,7 @@
 
 
 import { useMemo, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
@@ -307,11 +308,32 @@ function CalendarPicker({
 export default function ReportScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{
+    from?: string;
+    to?: string;
+    category?: string;
+    grade?: string;
+    size?: string;
+    type?: string;
+  }>();
 
-  const [from, setFrom] = useState(START_DATE);
-  const [to, setTo] = useState(todayDMY());
-  const [appliedFrom, setAppliedFrom] = useState(START_ISO);
-  const [appliedTo, setAppliedTo] = useState(todayISO());
+  const initialFrom = params.from && fromDMY(toDMY(params.from)) === params.from
+    ? params.from
+    : START_ISO;
+  const initialTo = params.to && fromDMY(toDMY(params.to)) === params.to
+    ? params.to
+    : todayISO();
+  const selectedCategory = categories.includes(params.category as Category)
+    ? params.category as Category
+    : null;
+  const selectedGrade = String(params.grade || "").trim();
+  const selectedSize = String(params.size || "").trim();
+  const selectedType = String(params.type || "").trim();
+
+  const [from, setFrom] = useState(toDMY(initialFrom));
+  const [to, setTo] = useState(toDMY(initialTo));
+  const [appliedFrom, setAppliedFrom] = useState(initialFrom);
+  const [appliedTo, setAppliedTo] = useState(initialTo);
   const [calendarField, setCalendarField] =
     useState<"from" | "to" | null>(null);
   const [excelLoading, setExcelLoading] = useState(false);
@@ -325,7 +347,19 @@ export default function ReportScreen() {
   });
 
   const report = reportQuery.data;
-  const rows = report?.rows ?? [];
+  const rows = useMemo(() => (report?.rows ?? []).filter(row => {
+    if (selectedCategory && row.category !== selectedCategory) return false;
+    if (selectedGrade && String(row.grade || "").toLowerCase() !== selectedGrade.toLowerCase()) return false;
+    if (selectedSize && !String(row.size_label || "").toLowerCase().includes(selectedSize.toLowerCase())) return false;
+    return true;
+  }), [report?.rows, selectedCategory, selectedGrade, selectedSize]);
+  const hasRowFilters = !!(selectedCategory || selectedGrade || selectedSize);
+  const filterDescription = [
+    selectedCategory ? CATEGORY_LABELS[selectedCategory] : "",
+    selectedGrade ? `Grade: ${selectedGrade}` : "",
+    selectedSize ? `Size contains: ${selectedSize}` : "",
+    selectedType ? `History transaction type: ${selectedType.replace(/_/g, " ")}` : "",
+  ].filter(Boolean).join(" | ");
 
   const totals = useMemo(() => {
     const result: Record<Category, number> = {
@@ -406,8 +440,14 @@ export default function ReportScreen() {
     setExcelLoading(true);
 
     try {
-      const uri =
-        `${API_BASE}/stock/report.xlsx?date_from=${appliedFrom}&date_to=${appliedTo}`;
+      const excelParams = new URLSearchParams({
+        date_from: appliedFrom,
+        date_to: appliedTo,
+        ...(selectedCategory ? { category: selectedCategory } : {}),
+        ...(selectedGrade ? { grade: selectedGrade } : {}),
+        ...(selectedSize ? { q: selectedSize } : {}),
+      });
+      const uri = `${API_BASE}/stock/report.xlsx?${excelParams.toString()}`;
 
       const headers: Record<string, string> = {};
       const token = getApiToken();
@@ -568,12 +608,13 @@ export default function ReportScreen() {
           <div class="sub">
             Period: ${escapeHTML(toDMY(appliedFrom))}
             to ${escapeHTML(toDMY(appliedTo))}
+            ${filterDescription ? `<br/>Filters: ${escapeHTML(filterDescription)}` : ""}
           </div>
 
           ${
             report.ledger_reconciled
-              ? `<p>Ledger reconciliation: PASSED.</p>`
-              : `<div class="warning">LEDGER RECONCILIATION WARNING: ${Number(report.unreconciled_item_count)} item balance(s) do not reconcile with the transaction ledger.</div>`
+              ? `<p>Overall ledger reconciliation: PASSED.</p>`
+              : `<div class="warning">OVERALL LEDGER RECONCILIATION WARNING: ${Number(report.unreconciled_item_count)} item balance(s) do not reconcile with the transaction ledger.</div>`
           }
 
           <h2>CATEGORY-WISE SUMMARY</h2>
@@ -609,7 +650,8 @@ export default function ReportScreen() {
             </tbody>
           </table>
 
-          <p class="note">${escapeHTML(report.ledger_note)}</p>
+          <p class="note">Overall ledger status: ${escapeHTML(report.ledger_note)}</p>
+          ${filterDescription ? `<p class="note">Applied History filters: ${escapeHTML(filterDescription)}</p>` : ""}
           <p class="note">All quantities are in Metric Tonnes (MT).</p>
         </body>
         </html>
@@ -1055,9 +1097,15 @@ export default function ReportScreen() {
                 </Text>
 
                 <Text style={{ color: colors.muted, fontSize: 11 }}>
-                  Current total stock: {num(report.current_stock_mt)} MT
+                  Overall current total stock: {num(report.current_stock_mt)} MT
                 </Text>
               </View>
+
+              {!!filterDescription && (
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Applied History filters: {filterDescription}
+                </Text>
+              )}
 
               <Text
                 style={{
@@ -1105,7 +1153,7 @@ export default function ReportScreen() {
                 }}
               >
                 <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
-                  COMPLETE STOCK TOTAL
+                  {hasRowFilters ? "FILTERED STOCK TOTAL" : "COMPLETE STOCK TOTAL"}
                 </Text>
                 <Text style={{ color: colors.onSurface, fontWeight: "900" }}>
                   {num(grandTotal)} MT

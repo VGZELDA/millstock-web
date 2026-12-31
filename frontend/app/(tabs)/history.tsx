@@ -198,6 +198,31 @@ function HistoryScreen() {
               FILTER{activeCount ? ` (${activeCount})` : ""}
             </Text>
           </Pressable>
+
+          <Pressable
+            testID="history-generate-report"
+            onPress={() => {
+              const reportParams: Record<string, string> = {};
+              const startISO = from ? fromDMY(from) : undefined;
+              const endISO = to ? fromDMY(to) : undefined;
+              if (startISO) reportParams.from = startISO;
+              if (endISO) reportParams.to = endISO;
+              if (category) reportParams.category = category;
+              if (grade) reportParams.grade = grade;
+              if (size.trim()) reportParams.size = size.trim();
+              if (type) reportParams.type = type;
+              router.push({ pathname: "/reports", params: reportParams });
+            }}
+            style={[styles.filterBtn, { marginLeft: 8 }]}
+            hitSlop={6}
+          >
+            <MaterialDesignIcons
+              name="file-chart-outline"
+              size={18}
+              color={colors.onSurface}
+            />
+            <Text style={styles.filterBtnText}>REPORT</Text>
+          </Pressable>
         </View>
 
         {canEdit && (

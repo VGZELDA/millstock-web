@@ -25,9 +25,6 @@ export default function TabsLayout() {
   const showStock = !!user && canSeeStockTab(user);
   const showHistory = can("view_history");
 
-  // Historical stock reports require both permissions in the database.
-  const showReports = can("view_history") && can("view_stock");
-
   if (usesNativeTabs) {
     return (
       <NativeTabs tintColor={colors.brandPrimary}>
@@ -44,11 +41,6 @@ export default function TabsLayout() {
         <NativeTabs.Trigger name="history" hidden={!showHistory}>
           <NativeTabs.Trigger.Icon sf="clock.fill" />
           <NativeTabs.Trigger.Label>History</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
-
-        <NativeTabs.Trigger name="reports" hidden={!showReports}>
-          <NativeTabs.Trigger.Icon sf="doc.text.fill" />
-          <NativeTabs.Trigger.Label>Reports</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
         <NativeTabs.Trigger name="profile">
@@ -132,20 +124,14 @@ export default function TabsLayout() {
           ),
         }}
       />
+          ),
+        }}
+      />
 
       <Tabs.Screen
         name="reports"
         options={{
-          title: "Reports",
-          href: showReports ? undefined : null,
-          tabBarButtonTestID: "tab-reports",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialDesignIcons
-              name="file-chart-outline"
-              color={color}
-              size={size}
-            />
-          ),
+          href: null,
         }}
       />
 
