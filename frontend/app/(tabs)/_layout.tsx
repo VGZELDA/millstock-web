@@ -1,4 +1,3 @@
-
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { Tabs, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
@@ -124,10 +123,8 @@ export default function TabsLayout() {
           ),
         }}
       />
-          ),
-        }}
-      />
 
+      {/* Keep the Reports route available to History, but hide its tab. */}
       <Tabs.Screen
         name="reports"
         options={{
