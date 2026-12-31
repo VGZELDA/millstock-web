@@ -1,3 +1,4 @@
+
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
@@ -74,6 +75,9 @@ function StockScreen() {
   const [exporting, setExporting] = useState(false);
   const [showExportDate, setShowExportDate] = useState(false);
 
+  // Empty array means ALL grades.
+  const [exportGrades, setExportGrades] = useState<string[]>([]);
+
   const [exportDate, setExportDate] = useState(() => {
     const d = new Date();
 
@@ -98,7 +102,7 @@ function StockScreen() {
     }
   };
 
-  // Open opening-stock-date dialog
+  // Open opening-stock-date dialog.
   const exportExcel = () => {
     const d = new Date();
 
@@ -108,10 +112,28 @@ function StockScreen() {
       ).padStart(2, "0")}-${d.getFullYear()}`
     );
 
+    // Start each export with all grades selected.
+    setExportGrades([]);
     setShowExportDate(true);
   };
 
-  // Opening date entered -> export previous day's closing stock
+  const toggleExportGrade = (selectedGrade: string) => {
+    setExportGrades((current) => {
+      const exists = current.some(
+        (item) => gradeKey(item) === gradeKey(selectedGrade)
+      );
+
+      if (exists) {
+        return current.filter(
+          (item) => gradeKey(item) !== gradeKey(selectedGrade)
+        );
+      }
+
+      return [...current, selectedGrade];
+    });
+  };
+
+  // Opening date entered -> export previous day's closing stock.
   const confirmExportExcel = async () => {
     const isoDate = fromDMY(exportDate);
 
@@ -126,7 +148,7 @@ function StockScreen() {
       Date.UTC(year, month - 1, day)
     );
 
-    // Previous calendar day
+    // Previous calendar day.
     openingDate.setUTCDate(openingDate.getUTCDate() - 1);
 
     const closingDate =
@@ -137,9 +159,9 @@ function StockScreen() {
     setExporting(true);
 
     try {
-      // Pass closing date for stock calculation and entered date
-      // for the Excel heading.
-      await exportStockExcel(closingDate, isoDate);
+      // Pass closing date, opening heading date and selected grades.
+      // An empty grade array means all grades.
+      await exportStockExcel(closingDate, isoDate, exportGrades);
       setShowExportDate(false);
     } catch (e: any) {
       toast(e?.message ?? "Could not create Excel", "error");
@@ -974,7 +996,7 @@ function StockScreen() {
         />
       )}
 
-      {/* Opening stock date dialog for Excel */}
+      {/* Opening stock date and grade selection dialog for Excel */}
       {showExportDate && (
         <View style={styles.exportOverlay}>
           <Pressable
@@ -995,6 +1017,75 @@ function StockScreen() {
               onChangeText={setExportDate}
               testID="stock-export-date"
             />
+
+            <Text style={styles.exportGradeLabel}>
+              SELECT GRADES
+            </Text>
+
+            <View style={styles.exportGradeActions}>
+              <Pressable
+                testID="export-all-grades"
+                accessibilityRole="button"
+                onPress={() => setExportGrades([])}
+                style={[
+                  styles.exportGradeChip,
+                  exportGrades.length === 0 &&
+                    styles.exportGradeChipActive,
+                ]}
+              >
+                <Text style={styles.exportGradeChipText}>
+                  {exportGrades.length === 0 ? "✓ " : ""}
+                  ALL GRADES
+                </Text>
+              </Pressable>
+
+              <Text style={styles.exportGradeCount}>
+                {exportGrades.length === 0
+                  ? "All grades included"
+                  : `${exportGrades.length} selected`}
+              </Text>
+            </View>
+
+            <ScrollView
+              style={styles.exportGradeList}
+              contentContainerStyle={styles.exportGradeListContent}
+              nestedScrollEnabled
+            >
+              {(grades.data ?? []).map((g) => {
+                const active = exportGrades.some(
+                  (item) => gradeKey(item) === gradeKey(g)
+                );
+
+                return (
+                  <Pressable
+                    key={g}
+                    testID={`export-grade-${g}`}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: active }}
+                    onPress={() => toggleExportGrade(g)}
+                    style={styles.exportGradeOption}
+                  >
+                    <MaterialDesignIcons
+                      name={
+                        active
+                          ? "checkbox-marked"
+                          : "checkbox-blank-outline"
+                      }
+                      size={21}
+                      color={
+                        active
+                          ? colors.brandPrimary
+                          : colors.muted
+                      }
+                    />
+
+                    <Text style={styles.exportGradeOptionText}>
+                      {g}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             <Text style={styles.exportNote}>
               Closing stock will be calculated up to the previous day.
@@ -1070,6 +1161,7 @@ const useStyles = makeStyles((c) => ({
   exportDialog: {
     width: "100%",
     maxWidth: 420,
+    maxHeight: "90%",
     backgroundColor: c.surface,
     padding: spacing.lg,
     borderWidth: 2,
@@ -1081,6 +1173,69 @@ const useStyles = makeStyles((c) => ({
     fontSize: font.lg,
     fontWeight: "900",
     color: c.onSurface,
+  },
+
+  exportGradeLabel: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: c.onSurface,
+    marginTop: spacing.xs,
+  },
+
+  exportGradeActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+
+  exportGradeChip: {
+    borderWidth: 1,
+    borderColor: c.borderStrong,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+
+  exportGradeChipActive: {
+    borderColor: c.brandPrimary,
+    backgroundColor: c.brandTertiary,
+  },
+
+  exportGradeChipText: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: c.onSurface,
+  },
+
+  exportGradeCount: {
+    fontSize: 11,
+    color: c.muted,
+  },
+
+  exportGradeList: {
+    maxHeight: 150,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+
+  exportGradeListContent: {
+    paddingHorizontal: spacing.sm,
+  },
+
+  exportGradeOption: {
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+    paddingVertical: spacing.xs,
+  },
+
+  exportGradeOptionText: {
+    color: c.onSurface,
+    fontSize: font.sm,
+    fontWeight: "700",
   },
 
   exportNote: {
@@ -1498,3 +1653,4 @@ const useStyles = makeStyles((c) => ({
 
 // Keep the list mounted so tab switches and item edits preserve its scroll position.
 export default StockTab;
+
