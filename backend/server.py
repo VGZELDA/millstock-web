@@ -1154,30 +1154,32 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
         conditions.append({
             "$or": [
                 {"category": category},
-                {
-                    "type": "transfer",
-                    "to_category": category
-                }
+                {"type": "transfer", "to_category": category}
             ]
         })
 
-    # Support the existing single-grade parameter and the new multi-grade
-    # comma-separated parameter. Grade keys are normalized consistently.
-    grade_keys = []
+    # Match normalized grade keys and the original grade text so older
+    # transaction records are included even if grade_key is absent.
+    selected_grades = []
     if grades:
-        grade_keys.extend(gkey(value) for value in grades.split(",") if gkey(value))
+        selected_grades.extend(value.strip() for value in grades.split(",") if value.strip())
     elif grade:
-        grade_keys.append(gkey(grade))
+        selected_grades.append(grade.strip())
 
+    grade_keys = list(dict.fromkeys(gkey(value) for value in selected_grades if gkey(value)))
     if grade_keys:
-        grade_keys = list(dict.fromkeys(grade_keys))
-        query["grade_key"] = {"$in": grade_keys} if len(grade_keys) > 1 else grade_keys[0]
+        grade_condition = [{"grade_key": {"$in": grade_keys}}]
+        if selected_grades:
+            grade_condition.append({"grade": {"$in": selected_grades}})
+        conditions.append({"$or": grade_condition})
 
+    # The first number in the size label is width. Any thickness entered
+    # after x, * or × is intentionally ignored for matching.
     if q and q.strip():
         size_text = q.strip()
         size_match = re.fullmatch(
-            r"(>=|<=|>|<|=)?\\s*(\\d+(?:\\.\\d+)?)"
-            r"(?:\\s*(?:x|\\*|×)\\s*\\d+(?:\\.\\d+)?)?",
+            r"(>=|<=|>|<|=)?\s*(\d+(?:\.\d+)?)"
+            r"(?:\s*(?:x|\*|×)\s*\d+(?:\.\d+)?)?",
             size_text,
             flags=re.IGNORECASE
         )
@@ -1197,14 +1199,13 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
             "=": "$eq"
         }[operator]
 
-        # Width is the first number in the stored label (e.g. "125 x 8 mm").
         query["$expr"] = {
             "$let": {
                 "vars": {
                     "width_match": {
                         "$regexFind": {
                             "input": {"$ifNull": ["$size_label", ""]},
-                            "regex": r"^\\s*(\\d+(?:\\.\\d+)?)"
+                            "regex": r"^(\d+(?:\.\d+)?)"
                         }
                     }
                 },
@@ -1212,12 +1213,7 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
                     mongo_operator: [
                         {
                             "$convert": {
-                                "input": {
-                                    "$arrayElemAt": [
-                                        {"$split": ["$$width_match.match", " "]},
-                                        0
-                                    ]
-                                },
+                                "input": "$$width_match.match",
                                 "to": "double",
                                 "onError": -1,
                                 "onNull": -1
@@ -1233,7 +1229,6 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
         query["$and"] = conditions
 
     return query
-
 
 
 @api_router.get("/transactions", response_model=List[Transaction])
