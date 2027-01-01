@@ -72,7 +72,7 @@ function HistoryScreen() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
-  const [grade, setGrade] = useState<string | null>(null);
+  const [selectedGrades, setSelectedGrades] = useState<string[]>([]);
   const [size, setSize] = useState("");
 
   const validDate = (d: string) => !d || !!fromDMY(d);
@@ -81,7 +81,7 @@ function HistoryScreen() {
     ...(validDate(from) && from ? { date_from: fromDMY(from)! } : {}),
     ...(validDate(to) && to ? { date_to: fromDMY(to)! } : {}),
     ...(category ? { category } : {}),
-    ...(grade ? { grade } : {}),
+    ...(selectedGrades.length ? { grades: selectedGrades.join(",") } : {}),
     ...(size.trim() ? { q: size.trim() } : {}),
   });
 
@@ -109,7 +109,7 @@ function HistoryScreen() {
     validDate(from) && from,
     validDate(to) && to,
     category,
-    grade,
+    selectedGrades.length > 0,
     size.trim()
   ].filter(Boolean).length;
 
@@ -180,7 +180,7 @@ function HistoryScreen() {
       from ? `From: ${from}` : "",
       to ? `To: ${to}` : "",
       category ? `Category: ${CAT_SHORT[category]}` : "",
-      grade ? `Grade: ${grade}` : "",
+      selectedGrades.length ? `Grades: ${selectedGrades.join(", ")}` : "",
       size.trim() ? `Size: ${size.trim()}` : "",
       type ? `Type: ${typeLabel(type)}` : "Type: ALL",
     ].filter(Boolean).join(" | ");
@@ -376,7 +376,7 @@ function HistoryScreen() {
   const clearAll = () => {
     setRange(null);
     setCategory(null);
-    setGrade(null);
+    setSelectedGrades([]);
     setSize("");
   };
 
@@ -554,7 +554,7 @@ function HistoryScreen() {
               testID="history-filter-size"
               value={size}
               onChangeText={setSize}
-              placeholder="Size e.g. 1250x8"
+              placeholder="Width: 125, >125, <=125 or 125x8"
               placeholderTextColor={colors.muted}
               style={[styles.input, styles.sizeInput]}
               autoCapitalize="none"
@@ -567,26 +567,51 @@ function HistoryScreen() {
               contentContainerStyle={{ gap: spacing.sm }}
               keyboardShouldPersistTaps="handled"
             >
-              {[null, ...(grades.data ?? [])].map((g) => (
-                <Pressable
-                  key={g ?? "all"}
-                  testID={`history-grade-${g ?? "all"}`}
-                  onPress={() => setGrade(g)}
+              <Pressable
+                key="all"
+                testID="history-grade-all"
+                onPress={() => setSelectedGrades([])}
+                style={[
+                  styles.chip,
+                  selectedGrades.length === 0 && styles.chipActive
+                ]}
+              >
+                <Text
                   style={[
-                    styles.chip,
-                    grade === g && styles.chipActive
+                    styles.chipText,
+                    selectedGrades.length === 0 && styles.chipTextActive
                   ]}
                 >
-                  <Text
+                  ALL GRADES
+                </Text>
+              </Pressable>
+              {(grades.data ?? []).map((g) => {
+                const active = selectedGrades.includes(g);
+                return (
+                  <Pressable
+                    key={g}
+                    testID={`history-grade-${g}`}
+                    onPress={() => setSelectedGrades(previous =>
+                      previous.includes(g)
+                        ? previous.filter(value => value !== g)
+                        : [...previous, g]
+                    )}
                     style={[
-                      styles.chipText,
-                      grade === g && styles.chipTextActive
+                      styles.chip,
+                      active && styles.chipActive
                     ]}
                   >
-                    {g ?? "ALL GRADES"}
-                  </Text>
-                </Pressable>
-              ))}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        active && styles.chipTextActive
+                      ]}
+                    >
+                      {g}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </ScrollView>
 
             {activeCount > 0 && (
@@ -1039,3 +1064,4 @@ const useStyles = makeStyles((c) => ({
 }));
 
 export default HistoryScreen;
+
