@@ -1158,20 +1158,20 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
             ]
         })
 
-    # Match normalized grade keys and the original grade text so older
-    # transaction records are included even if grade_key is absent.
+    # The History grade picker sends the exact grade labels returned by
+    # /grades. Filter transaction documents by their displayed grade field.
+    # Do not OR this with grade_key: legacy or incorrectly normalized keys
+    # can otherwise admit transactions belonging to other grade labels.
     selected_grades = []
     if grades:
-        selected_grades.extend(value.strip() for value in grades.split(",") if value.strip())
+        selected_grades.extend(
+            value.strip() for value in grades.split(",") if value.strip()
+        )
     elif grade:
         selected_grades.append(grade.strip())
 
-    grade_keys = list(dict.fromkeys(gkey(value) for value in selected_grades if gkey(value)))
-    if grade_keys:
-        grade_condition = [{"grade_key": {"$in": grade_keys}}]
-        if selected_grades:
-            grade_condition.append({"grade": {"$in": selected_grades}})
-        conditions.append({"$or": grade_condition})
+    if selected_grades:
+        conditions.append({"grade": {"$in": selected_grades}})
 
     # The first number in the size label is width. Any thickness entered
     # after x, * or × is intentionally ignored for matching.
