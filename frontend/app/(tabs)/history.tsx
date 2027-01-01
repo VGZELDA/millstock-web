@@ -321,15 +321,56 @@ function HistoryScreen() {
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     };
 
-    const choosePDF = window.confirm(
-      "SAVE HISTORY REPORT\n\nOK = Save as PDF\nCancel = Save as Excel"
-    );
+    const menu = window.open("", "MILLSTOCK_SAVE_OPTIONS", "width=380,height=300");
 
-    if (choosePDF) {
-      savePDF();
-    } else {
-      saveExcel();
+    if (!menu) {
+      window.alert("Please allow pop-ups to open Save Options.");
+      return;
     }
+
+    menu.document.open();
+    menu.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>MILLSTOCK Save Options</title>
+        <style>
+          body {
+            font-family: Arial;
+            text-align: center;
+            padding: 25px;
+            background: #f5f5f5;
+          }
+          button {
+            display: block;
+            width: 100%;
+            padding: 13px;
+            margin: 12px 0;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+          }
+        </style>
+      </head>
+      <body>
+        <h3>MILLSTOCK HISTORY</h3>
+        <button onclick="window.opener.millstockSavePDF(); window.close();">
+          SAVE AS PDF
+        </button>
+        <button onclick="window.opener.millstockSaveExcel(); window.close();">
+          SAVE AS EXCEL
+        </button>
+        <button onclick="window.close()">
+          CANCEL
+        </button>
+      </body>
+      </html>
+    `);
+    menu.document.close();
+
+    (window as any).millstockSavePDF = savePDF;
+    (window as any).millstockSaveExcel = saveExcel;
+      
   };
 
   const clearAll = () => {
