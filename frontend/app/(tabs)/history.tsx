@@ -156,21 +156,25 @@ function HistoryScreen() {
   };
 
   
-  const printHistory = () => {
+    const saveHistory = () => {
     if (typeof window === "undefined") return;
 
     const esc = (value: unknown) =>
-      String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;",
-        '"': "&quot;", "'": "&#39;"
+      String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
       }[ch] as string));
-
-    const totalMT = sortedHistory.reduce(
-      (sum, entry) => sum + (Number(entry.weight_mt) || 0), 0
-    );
 
     const typeLabel = (value: string) =>
       value.replace(/_/g, " ").toUpperCase();
+
+    const totalMT = sortedHistory.reduce(
+      (sum, entry) => sum + (Number(entry.weight_mt) || 0),
+      0
+    );
 
     const filters = [
       from ? `From: ${from}` : "",
@@ -178,75 +182,154 @@ function HistoryScreen() {
       category ? `Category: ${CAT_SHORT[category]}` : "",
       grade ? `Grade: ${grade}` : "",
       size.trim() ? `Size: ${size.trim()}` : "",
-      type ? `Type: ${typeLabel(type)}` : "Type: ALL"
+      type ? `Type: ${typeLabel(type)}` : "Type: ALL",
     ].filter(Boolean).join(" | ");
 
-    const rows = sortedHistory.map(entry => `
-      <tr>
-        <td>${esc(toDMY(entry.date))}</td>
-        <td>${esc(typeLabel(entry.type))}</td>
-        <td>${esc(entry.size_label)}</td>
-        <td>${esc(entry.grade)}</td>
-        <td>${esc(entry.category)}${entry.to_category ? " → " + esc(entry.to_category) : ""}</td>
-        <td>${esc(fmtMT(Number(entry.weight_mt) || 0))}</td>
-        <td>${esc(fmtMT(Number(entry.balance_after) || 0))}</td>
-        <td>${esc(entry.note || "")}</td>
-        <td>${esc(entry.user_name || "")}</td>
-      </tr>
-    `).join("");
+    const filename =
+      `MILLSTOCK_History_${from || "All"}_${to || "All"}`;
 
-    const win = window.open("", "_blank");
-    if (!win) {
-      window.alert("Please allow pop-ups to print.");
-      return;
+    const savePDF = () => {
+      const rows = sortedHistory.map(entry => `
+        <tr>
+          <td>${esc(toDMY(entry.date))}</td>
+          <td>${esc(typeLabel(entry.type))}</td>
+          <td>${esc(entry.size_label)}</td>
+          <td>${esc(entry.grade)}</td>
+          <td>${esc(entry.category)}${entry.to_category
+            ? " → " + esc(entry.to_category) : ""}</td>
+          <td class="num">${esc(fmtMT(Number(entry.weight_mt) || 0))}</td>
+          <td class="num">${esc(fmtMT(Number(entry.balance_after) || 0))}</td>
+          <td>${esc(entry.note || "")}</td>
+          <td>${esc(entry.user_name || "")}</td>
+        </tr>
+      `).join("");
+
+      const win = window.open("", "_blank");
+
+      if (!win) {
+        window.alert("Please allow pop-ups to save the PDF.");
+        return;
+      }
+
+      win.document.open();
+      win.document.write(`
+        <!doctype html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <title>MILLSTOCK History</title>
+          <style>
+            @page { size: A4 landscape; margin: 12mm; }
+            body { font-family: Arial; font-size: 10px; color: #111; }
+            h2 { margin-bottom: 6px; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td {
+              border: 1px solid #777;
+              padding: 5px;
+              text-align: left;
+            }
+            th { background: #eee; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
+            .num { text-align: right; }
+          </style>
+        </head>
+        <body>
+          <h2>MILLSTOCK - HISTORY REPORT</h2>
+          <p>${esc(filters)}</p>
+          <p><b>Total entries:</b> ${sortedHistory.length}
+          &nbsp; | &nbsp;
+          <b>Total quantity:</b> ${esc(fmtMT(totalMT))} MT</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th><th>Entry type</th><th>Size</th>
+                <th>Grade</th><th>Category / Destination</th>
+                <th>Quantity MT</th><th>Balance MT</th>
+                <th>Note</th><th>Entered by</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows || '<tr><td colspan="9">No matching entries</td></tr>'}
+            </tbody>
+          </table>
+          <script>
+            window.onload = function() {
+              window.focus();
+              window.print();
+            };
+          </script>
+        </body>
+        </html>
+      `);
+      win.document.close();
+    };
+
+    const saveExcel = () => {
+      const columns = [
+        "Date",
+        "Entry Type",
+        "Size",
+        "Grade",
+        "Category",
+        "Destination",
+        "Quantity MT",
+        "Balance After MT",
+        "Note",
+        "Entered By",
+      ];
+
+      const csvCell = (value: unknown) =>
+        '"' + String(value ?? "").replace(/"/g, '""') + '"';
+
+      const records = sortedHistory.map(entry => [
+        toDMY(entry.date),
+        typeLabel(entry.type),
+        entry.size_label,
+        entry.grade,
+        entry.category,
+        entry.to_category || "",
+        Number(entry.weight_mt) || 0,
+        Number(entry.balance_after) || 0,
+        entry.note || "",
+        entry.user_name || "",
+      ]);
+
+      const csv = [
+        columns,
+        ...records,
+        [],
+        ["Total entries", sortedHistory.length],
+        ["Total quantity MT", totalMT.toFixed(3)],
+        ["Filters", filters],
+      ].map(row => row.map(csvCell).join(",")).join("\r\n");
+
+      const blob = new Blob(
+        ["\uFEFF" + csv],
+        { type: "text/csv;charset=utf-8;" }
+      );
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = filename + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+
+    const choosePDF = window.confirm(
+      "SAVE HISTORY REPORT\n\nOK = Save as PDF\nCancel = Save as Excel"
+    );
+
+    if (choosePDF) {
+      savePDF();
+    } else {
+      saveExcel();
     }
-
-    win.document.open();
-    win.document.write(`
-      <!doctype html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <title>MILLSTOCK History Report</title>
-        <style>
-          @page { size: A4 landscape; margin: 12mm; }
-          body { font-family: Arial; font-size: 10px; color: #111; }
-          h2 { margin-bottom: 6px; }
-          table { width: 100%; border-collapse: collapse; }
-          th, td { border: 1px solid #777; padding: 5px; text-align: left; }
-          th { background: #eee; }
-          thead { display: table-header-group; }
-          tr { page-break-inside: avoid; }
-        </style>
-      </head>
-      <body>
-        <h2>MILLSTOCK - HISTORY REPORT</h2>
-        <p>${esc(filters)}</p>
-        <p><b>Total entries:</b> ${sortedHistory.length}
-        &nbsp; | &nbsp; <b>Total quantity:</b> ${esc(fmtMT(totalMT))} MT</p>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th><th>Entry type</th><th>Size</th>
-              <th>Grade</th><th>Category / Destination</th>
-              <th>Quantity MT</th><th>Balance MT</th>
-              <th>Note</th><th>Entered by</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows || '<tr><td colspan="9">No matching entries</td></tr>'}
-          </tbody>
-        </table>
-        <script>
-          window.onload = function() {
-            window.focus();
-            window.print();
-          };
-        </script>
-      </body>
-      </html>
-    `);
-    win.document.close();
   };
 
   const clearAll = () => {
@@ -293,21 +376,21 @@ function HistoryScreen() {
             </Text>
           </Pressable>
 
-          
-          <Pressable
-            testID="history-print"
-            onPress={printHistory}
+                   <Pressable
+            testID="history-save"
+            onPress={saveHistory}
             style={[styles.filterBtn, { marginLeft: 8 }]}
             hitSlop={6}
             disabled={q.isLoading || q.isError}
           >
             <MaterialDesignIcons
-              name="printer-outline"
+              name="content-save-outline"
               size={18}
               color={colors.onSurface}
             />
-            <Text style={styles.filterBtnText}>PRINT</Text>
-          </Pressable>
+            <Text style={styles.filterBtnText}>SAVE</Text>
+          </Pressable> 
+         
 
         </View>
 
