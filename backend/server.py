@@ -1123,7 +1123,9 @@ async def transfer_stock(item_id: str, body: TransferIn, user: User = Depends(ne
 
 
 def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[str], date_to: Optional[str],
-              category: Optional[str], grade: Optional[str], q: Optional[str]) -> dict:
+              category: Optional[str], grade: Optional[str], q: Optional[str],
+              grades: Optional[str] = None) -> dict:
+    """Build shared History filters for transaction list and summary."""
     query: dict = {}
     conditions: list = []
 
@@ -1159,15 +1161,73 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
             ]
         })
 
-    if grade:
-        query["grade_key"] = gkey(grade)
+    # Support the existing single-grade parameter and the new multi-grade
+    # comma-separated parameter. Grade keys are normalized consistently.
+    grade_keys = []
+    if grades:
+        grade_keys.extend(gkey(value) for value in grades.split(",") if gkey(value))
+    elif grade:
+        grade_keys.append(gkey(grade))
 
-    if q:
-        nums = re.findall(r"\d+(?:\.\d+)?", q)
-        if nums:
-            query["size_label"] = {
-                "$regex": r"^" + r"\D+".join(re.escape(n) for n in nums)
+    if grade_keys:
+        grade_keys = list(dict.fromkeys(grade_keys))
+        query["grade_key"] = {"$in": grade_keys} if len(grade_keys) > 1 else grade_keys[0]
+
+    if q and q.strip():
+        size_text = q.strip()
+        size_match = re.fullmatch(
+            r"(>=|<=|>|<|=)?\\s*(\\d+(?:\\.\\d+)?)"
+            r"(?:\\s*(?:x|\\*|×)\\s*\\d+(?:\\.\\d+)?)?",
+            size_text,
+            flags=re.IGNORECASE
+        )
+        if not size_match:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid size filter. Use 125, >125, >=125, <125, <=125, or 125x8. The comparison uses width only."
+            )
+
+        operator = size_match.group(1) or "="
+        width = float(size_match.group(2))
+        mongo_operator = {
+            ">": "$gt",
+            "<": "$lt",
+            ">=": "$gte",
+            "<=": "$lte",
+            "=": "$eq"
+        }[operator]
+
+        # Width is the first number in the stored label (e.g. "125 x 8 mm").
+        query["$expr"] = {
+            "$let": {
+                "vars": {
+                    "width_match": {
+                        "$regexFind": {
+                            "input": {"$ifNull": ["$size_label", ""]},
+                            "regex": r"^\\s*(\\d+(?:\\.\\d+)?)"
+                        }
+                    }
+                },
+                "in": {
+                    mongo_operator: [
+                        {
+                            "$convert": {
+                                "input": {
+                                    "$arrayElemAt": [
+                                        {"$split": ["$$width_match.match", " "]},
+                                        0
+                                    ]
+                                },
+                                "to": "double",
+                                "onError": -1,
+                                "onNull": -1
+                            }
+                        },
+                        width
+                    ]
+                }
             }
+        }
 
     if conditions:
         query["$and"] = conditions
@@ -1176,13 +1236,13 @@ def txn_query(item_id: Optional[str], type: Optional[str], date_from: Optional[s
 
 
 
-
 @api_router.get("/transactions", response_model=List[Transaction])
 async def list_transactions(item_id: Optional[str] = None, type: Optional[str] = None,
                             date_from: Optional[str] = None, date_to: Optional[str] = None,
                             category: Optional[str] = None, grade: Optional[str] = None, q: Optional[str] = None,
-                            limit: int = 500, user: User = Depends(need("view_history", "view_stock"))):
-    query = txn_query(item_id, type, date_from, date_to, category, grade, q)
+                            grades: Optional[str] = None, limit: int = 500,
+                            user: User = Depends(need("view_history", "view_stock"))):
+    query = txn_query(item_id, type, date_from, date_to, category, grade, q, grades)
     if not user.can("view_history") and not item_id:
         raise HTTPException(status_code=403, detail="You don't have permission for this. Ask the owner.")
     txns = await db.transactions.find(query, {"_id": 0}).sort("created_at", -1).to_list(limit)
@@ -1193,10 +1253,11 @@ async def list_transactions(item_id: Optional[str] = None, type: Optional[str] =
 @api_router.get("/transactions/summary")
 async def transactions_summary(date_from: Optional[str] = None, date_to: Optional[str] = None,
                                category: Optional[str] = None, grade: Optional[str] = None, q: Optional[str] = None,
+                               grades: Optional[str] = None,
                                user: User = Depends(need("view_history"))):
     """Totals per entry type, plus transfer totals grouped by destination."""
 
-    query = txn_query(None, None, date_from, date_to, category, grade, q)
+    query = txn_query(None, None, date_from, date_to, category, grade, q, grades)
 
     out = {
         t: {"count": 0, "total_mt": 0.0}
