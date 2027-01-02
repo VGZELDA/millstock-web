@@ -1,10 +1,20 @@
+
 import { resetOnLeave } from "@/src/components/reset-on-leave";
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -12,6 +22,7 @@ import {
   toDMY,
   api,
   CATEGORY_LABELS,
+  Category,
   fmtMT,
   Transaction,
   StockItem,
@@ -19,7 +30,13 @@ import {
 import { Field, PrimaryButton, Segmented } from "@/src/components/form";
 import { DateField } from "@/src/components/date-field";
 import { useToast } from "@/src/components/toast";
-import { font, makeStyles, mono, spacing, useTheme } from "@/src/theme";
+import {
+  font,
+  makeStyles,
+  mono,
+  spacing,
+  useTheme,
+} from "@/src/theme";
 
 const num = (s: string) =>
   s.trim() ? Number(s.trim().replace(",", ".")) : NaN;
@@ -32,6 +49,13 @@ const TYPE_LABEL = {
   opening: "OPENING STOCK",
   weight_loss: "WEIGHT LOSS",
 } as const;
+
+const CATEGORIES: Category[] = [
+  "main",
+  "end_cutting",
+  "under_over",
+  "miss_roll",
+];
 
 type TransferDetails = {
   transaction: Transaction;
@@ -65,6 +89,7 @@ function AmendTxn() {
         const transfer = await api<TransferDetails>(
           `/transactions/${id}/transfer-details`
         );
+
         return {
           transaction: transfer.transaction,
           transfer,
@@ -75,6 +100,12 @@ function AmendTxn() {
     },
   });
 
+  // Existing grades only. This does not create new grades.
+  const gradesQuery = useQuery<string[]>({
+    queryKey: ["grades"],
+    queryFn: () => api<string[]>("/grades"),
+  });
+
   const [weight, setWeight] = useState("");
   const [adjustment, setAdjustment] = useState("");
   const [weightMode, setWeightMode] = useState<"set" | "adjust">("set");
@@ -83,6 +114,12 @@ function AmendTxn() {
   const [targetThickness, setTargetThickness] = useState("");
   const [targetLength, setTargetLength] = useState("");
   const [targetGrade, setTargetGrade] = useState("");
+  const [targetCategory, setTargetCategory] =
+    useState<Category>("under_over");
+
+  const [gradePickerOpen, setGradePickerOpen] = useState(false);
+  const [gradeSearch, setGradeSearch] = useState("");
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
 
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
@@ -113,6 +150,7 @@ function AmendTxn() {
           : String(transfer.destination.length)
       );
       setTargetGrade(transfer.destination.grade);
+      setTargetCategory(transfer.destination.category);
     }
   }
 
@@ -148,8 +186,17 @@ function AmendTxn() {
         ? null
         : num(targetLength)) !== (transfer.destination.length ?? null) ||
       targetGrade.trim().toUpperCase() !==
-        transfer.destination.grade.trim().toUpperCase()
+        transfer.destination.grade.trim().toUpperCase() ||
+      targetCategory !== transfer.destination.category
     );
+
+  const availableGrades = (gradesQuery.data ?? []).filter((grade) =>
+    grade.toLowerCase().includes(gradeSearch.trim().toLowerCase())
+  );
+
+  const availableCategories = CATEGORIES.filter(
+    (category) => category !== transfer?.source.category
+  );
 
   const done = (msg: string) => {
     qc.removeQueries({ queryKey: ["txn", id] });
@@ -206,7 +253,13 @@ function AmendTxn() {
         }
 
         if (!grade) {
-          throw new Error("Enter destination grade.");
+          throw new Error("Select destination grade.");
+        }
+
+        if (targetCategory === transfer?.source.category) {
+          throw new Error(
+            "Destination category cannot be the same as source category."
+          );
         }
 
         await api(`/transactions/${id}/transfer-edit`, {
@@ -216,6 +269,7 @@ function AmendTxn() {
             target_thickness: thickness,
             target_length: length,
             target_grade: grade,
+            target_category: targetCategory,
             weight_mt: w,
             date: isoDate,
             note: note || null,
@@ -317,10 +371,7 @@ function AmendTxn() {
               {(q.error as Error).message}
             </Text>
           ) : (
-            <ActivityIndicator
-              color={colors.brand}
-              size="large"
-            />
+            <ActivityIndicator color={colors.brand} size="large" />
           )}
         </View>
       ) : (
@@ -412,26 +463,70 @@ function AmendTxn() {
                   testID="transfer-target-length"
                 />
 
-                <Field
-                  label="DESTINATION GRADE"
-                  value={targetGrade}
-                  onChangeText={(v) => {
-                    setTargetGrade(v);
-                    setError(null);
+                <Text style={styles.pickerLabel}>
+                  DESTINATION GRADE
+                </Text>
+
+                <Pressable
+                  testID="transfer-target-grade-picker"
+                  style={styles.pickerButton}
+                  onPress={() => {
+                    setGradeSearch("");
+                    setGradePickerOpen(true);
                   }}
-                  testID="transfer-target-grade"
-                />
+                >
+                  <Text style={styles.pickerValue}>
+                    {targetGrade || "Select existing grade"}
+                  </Text>
+                  <MaterialDesignIcons
+                    name="chevron-down"
+                    size={24}
+                    color={colors.onSurface}
+                  />
+                </Pressable>
+
+                <Text style={styles.pickerLabel}>
+                  DESTINATION CATEGORY
+                </Text>
+
+                <Pressable
+                  testID="transfer-target-category-picker"
+                  style={styles.pickerButton}
+                  onPress={() => setCategoryPickerOpen(true)}
+                >
+                  <Text style={styles.pickerValue}>
+                    {CATEGORY_LABELS[targetCategory]}
+                  </Text>
+                  <MaterialDesignIcons
+                    name="chevron-down"
+                    size={24}
+                    color={colors.onSurface}
+                  />
+                </Pressable>
 
                 <View style={styles.stockBox}>
                   <Text style={styles.muted}>
-                    Destination category remains:
+                    Selected destination:
                   </Text>
                   <Text style={styles.stockText}>
-                    {CATEGORY_LABELS[transfer.destination.category]}
+                    {targetWidth || "—"} ×{" "}
+                    {targetThickness || "—"}
+                    {targetLength.trim()
+                      ? ` × ${targetLength}`
+                      : ""}{" "}
+                    mm · {targetGrade || "No grade selected"}
+                  </Text>
+                  <Text style={styles.stockText}>
+                    {CATEGORY_LABELS[targetCategory]}
                   </Text>
                   <Text style={styles.muted}>
-                    Current destination stock:{" "}
+                    Current stock at original destination:{" "}
                     {fmtMT(transfer.destination.weight_mt)} MT
+                  </Text>
+                  <Text style={styles.muted}>
+                    If the selected size, grade and category already
+                    exist, the transfer will increase that existing
+                    stock balance rather than create a duplicate.
                   </Text>
                 </View>
 
@@ -477,7 +572,7 @@ function AmendTxn() {
                         {fmtMT(t.weight_mt)} MT.
                       </Text>
                       <Text style={styles.previewText}>
-                        Corrected destination increases by{" "}
+                        Selected destination increases by{" "}
                         {Number.isFinite(newTransferWeight)
                           ? fmtMT(newTransferWeight)
                           : "—"}{" "}
@@ -595,9 +690,7 @@ function AmendTxn() {
             )}
           </KeyboardAwareScrollView>
 
-          <KeyboardStickyView
-            offset={{ opened: insets.bottom }}
-          >
+          <KeyboardStickyView offset={{ opened: insets.bottom }}>
             <View
               style={[
                 styles.footer,
@@ -635,6 +728,152 @@ function AmendTxn() {
         </>
       )}
 
+      {/* Existing grade picker */}
+      <Modal
+        visible={gradePickerOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setGradePickerOpen(false)}
+      >
+        <Pressable
+          style={styles.backdrop}
+          onPress={() => setGradePickerOpen(false)}
+        >
+          <Pressable
+            style={[
+              styles.pickerSheet,
+              { paddingBottom: insets.bottom + spacing.lg },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={styles.pickerHeader}>
+              <Text style={styles.sheetTitle}>
+                SELECT EXISTING GRADE
+              </Text>
+              <Pressable
+                onPress={() => setGradePickerOpen(false)}
+                hitSlop={10}
+              >
+                <MaterialDesignIcons
+                  name="close"
+                  size={25}
+                  color={colors.onSurface}
+                />
+              </Pressable>
+            </View>
+
+            <Field
+              label="SEARCH GRADE"
+              value={gradeSearch}
+              onChangeText={setGradeSearch}
+              placeholder="Type to search"
+              testID="transfer-grade-search"
+            />
+
+            {gradesQuery.isLoading ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : gradesQuery.isError ? (
+              <Text style={styles.errorText}>
+                Could not load existing grades. Please try again.
+              </Text>
+            ) : availableGrades.length === 0 ? (
+              <Text style={styles.muted}>
+                No matching existing grade found.
+              </Text>
+            ) : (
+              <KeyboardAwareScrollView
+                style={styles.gradeList}
+                keyboardShouldPersistTaps="handled"
+              >
+                {availableGrades.map((grade) => (
+                  <Pressable
+                    key={grade}
+                    testID={`transfer-grade-option-${grade}`}
+                    style={styles.optionRow}
+                    onPress={() => {
+                      setTargetGrade(grade);
+                      setGradePickerOpen(false);
+                      setError(null);
+                    }}
+                  >
+                    <Text style={styles.optionText}>{grade}</Text>
+                    {targetGrade === grade && (
+                      <MaterialDesignIcons
+                        name="check"
+                        size={22}
+                        color={colors.brand}
+                      />
+                    )}
+                  </Pressable>
+                ))}
+              </KeyboardAwareScrollView>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Destination category picker */}
+      <Modal
+        visible={categoryPickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCategoryPickerOpen(false)}
+      >
+        <Pressable
+          style={styles.backdrop}
+          onPress={() => setCategoryPickerOpen(false)}
+        >
+          <Pressable
+            style={[
+              styles.pickerSheet,
+              { paddingBottom: insets.bottom + spacing.lg },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={styles.pickerHeader}>
+              <Text style={styles.sheetTitle}>
+                SELECT DESTINATION CATEGORY
+              </Text>
+              <Pressable
+                onPress={() => setCategoryPickerOpen(false)}
+                hitSlop={10}
+              >
+                <MaterialDesignIcons
+                  name="close"
+                  size={25}
+                  color={colors.onSurface}
+                />
+              </Pressable>
+            </View>
+
+            {availableCategories.map((category) => (
+              <Pressable
+                key={category}
+                testID={`transfer-category-option-${category}`}
+                style={styles.optionRow}
+                onPress={() => {
+                  setTargetCategory(category);
+                  setCategoryPickerOpen(false);
+                  setError(null);
+                }}
+              >
+                <Text style={styles.optionText}>
+                  {CATEGORY_LABELS[category]}
+                </Text>
+                {targetCategory === category && (
+                  <MaterialDesignIcons
+                    name="check"
+                    size={22}
+                    color={colors.brand}
+                  />
+                )}
+              </Pressable>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Delete confirmation */}
       <Modal
         visible={confirm}
         transparent
@@ -652,9 +891,7 @@ function AmendTxn() {
             ]}
             testID="amend-delete-sheet"
           >
-            <Text style={styles.sheetTitle}>
-              DELETE ENTRY?
-            </Text>
+            <Text style={styles.sheetTitle}>DELETE ENTRY?</Text>
 
             <Text style={styles.muted}>
               {furnaceLoss
@@ -668,9 +905,7 @@ function AmendTxn() {
                 onPress={() => setConfirm(false)}
                 style={[styles.sheetBtn, styles.outlineBtn]}
               >
-                <Text style={styles.outlineBtnText}>
-                  CANCEL
-                </Text>
+                <Text style={styles.outlineBtnText}>CANCEL</Text>
               </Pressable>
 
               <Pressable
@@ -792,6 +1027,59 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.error,
     color: c.onError,
     padding: spacing.md,
+    fontWeight: "700",
+  },
+  pickerLabel: {
+    color: c.muted,
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1,
+  },
+  pickerButton: {
+    minHeight: 54,
+    borderWidth: 1,
+    borderColor: c.onSurface,
+    paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: c.surfaceSecondary,
+  },
+  pickerValue: {
+    color: c.onSurface,
+    fontSize: font.base,
+    fontWeight: "700",
+    flex: 1,
+  },
+  pickerSheet: {
+    backgroundColor: c.surface,
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderTopWidth: 3,
+    borderTopColor: c.brand,
+    maxHeight: "85%",
+  },
+  pickerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  gradeList: {
+    maxHeight: 380,
+  },
+  optionRow: {
+    minHeight: 52,
+    borderBottomWidth: 1,
+    borderBottomColor: c.border,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.sm,
+  },
+  optionText: {
+    color: c.onSurface,
+    fontSize: font.base,
     fontWeight: "700",
   },
   footer: {
