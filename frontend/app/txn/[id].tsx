@@ -190,13 +190,16 @@ function AmendTxn() {
       targetCategory !== transfer.destination.category
     );
 
-  const availableGrades = (gradesQuery.data ?? []).filter((grade) =>
-    grade.toLowerCase().includes(gradeSearch.trim().toLowerCase())
-  );
+  const normalizeGradeSearch = (value: string) =>
+  value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-  const availableCategories = CATEGORIES.filter(
-    (category) => category !== transfer?.source.category
-  );
+const availableGrades = (gradesQuery.data ?? []).filter((grade) =>
+  normalizeGradeSearch(grade).includes(
+    normalizeGradeSearch(gradeSearch)
+  )
+);
+
+  const availableCategories = CATEGORIES;
 
   const done = (msg: string) => {
     qc.removeQueries({ queryKey: ["txn", id] });
@@ -256,11 +259,7 @@ function AmendTxn() {
           throw new Error("Select destination grade.");
         }
 
-        if (targetCategory === transfer?.source.category) {
-          throw new Error(
-            "Destination category cannot be the same as source category."
-          );
-        }
+        
 
         await api(`/transactions/${id}/transfer-edit`, {
           method: "POST",
