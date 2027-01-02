@@ -790,7 +790,65 @@ const filteredItems = selectedGrades.length
         },
       });
     }
+    // Read one transfer with its source and destination stock items.
+    const transferDetailsMatch = path.match(
+      /^\/transactions\/([^/]+)\/transfer-details$/
+    );
 
+    if (transferDetailsMatch && request.method === "GET") {
+      const txnId = decodeURIComponent(transferDetailsMatch[1]);
+
+      const { data, error } = await db.rpc(
+        "millstock_transfer_get",
+        {
+          p_user_id: identity.user.id,
+          p_session_id: sessionId,
+          p_txn_id: txnId,
+        }
+      );
+
+      if (error?.code === "PGRST202") {
+        throw new HttpError(
+          503,
+          "Transfer editing setup is incomplete. Apply migration 023."
+        );
+      }
+
+      check(error);
+      return json(data);
+    }
+
+    // Correct one transfer entry and its stock balances atomically.
+    const transferEditMatch = path.match(
+      /^\/transactions\/([^/]+)\/transfer-edit$/
+    );
+
+    if (transferEditMatch && request.method === "POST") {
+      const input = await body(request);
+      const txnId = decodeURIComponent(transferEditMatch[1]);
+
+      const { data, error } = await db.rpc(
+        "millstock_transfer_edit",
+        {
+          p_user_id: identity.user.id,
+          p_session_id: sessionId,
+          p_txn_id: txnId,
+          p_body: input,
+          p_timezone: timezone,
+        }
+      );
+
+      if (error?.code === "PGRST202") {
+        throw new HttpError(
+          503,
+          "Transfer editing setup is incomplete. Apply migration 023."
+        );
+      }
+
+      check(error);
+      return json(data);
+    }
+    
     if (
       path === "/transactions/bulk-edit" &&
       request.method === "POST"
